@@ -1,0 +1,60 @@
+export type KeyState = "fixed" | "semiFixed" | "grin" | "ignored";
+export type RowId = "top" | "home" | "bottom" | "thumb" | "edge";
+export type ZoneId = "leftOuter" | "centerGrin" | "rightOuter" | "thumb" | "arrowCluster";
+export type ToolMode = "select" | "paint" | "arc" | "nudge" | "mirror" | "collision" | "export";
+
+export type KeySpec = {
+  id: string;
+  label: string;
+  row: RowId;
+  col: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  visualW?: number;
+  visualH?: number;
+  hardW?: number;
+  hardH?: number;
+  zone: ZoneId;
+  rotation: number;
+  state: KeyState;
+};
+
+export type KeyOverrides = Record<string, {
+  state?: KeyState;
+  nudgeX?: number;
+  nudgeY?: number;
+  rotationFollowsTangent?: boolean;
+}>;
+
+export type ArcParams = {
+  radius: number;
+  centerX: number;
+  centerY: number;
+  angleStep: number;
+  angleOffset: number;
+  radius2: number;
+  centerY2: number;
+  blend: number;
+};
+
+export type ArcConfig = Record<Extract<RowId, "top" | "home" | "bottom">, ArcParams>;
+
+export type TransformedKey = KeySpec & {
+  originalX: number;
+  originalY: number;
+  transformedX: number;
+  transformedY: number;
+  transformedRotation: number;
+  visualWidth: number;
+  visualHeight: number;
+  hardWidth: number;
+  hardHeight: number;
+  nudgeX: number;
+  nudgeY: number;
+  rotationFollowsTangent: boolean;
+  effectiveState: KeyState;
+};
+
+export type CollisionKind = "hard" | "soft";
