@@ -15,8 +15,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
-import { defaultGrin, initialKeys, UNIT } from "./layout";
-import type { ArcConfig, GrinConfig, KeyOverrides, KeyState, RowId, ToolMode, TransformedKey } from "./types";
+import { presets, UNIT } from "./layout";
+import type { ArcConfig, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
+
+const presetOrder: PresetId[] = ["grin", "vault35", "niuniu34"];
 
 const stateLabels: Record<KeyState, string> = {
   fixed: "Fixed",
@@ -167,12 +169,14 @@ export function App() {
   const [mode, setMode] = useState<ToolMode>("select");
   const [selectedId, setSelectedId] = useState("F");
   const [activeRow, setActiveRow] = useState<Extract<RowId, "top" | "home" | "bottom">>("home");
-  const [grin, setGrin] = useState<GrinConfig>(defaultGrin);
+  const [presetId, setPresetId] = useState<PresetId>("grin");
+  const [grin, setGrin] = useState<GrinParams>(presets.grin.grin);
   const [overrides, setOverrides] = useState<KeyOverrides>({});
   const [collisionMargin, setCollisionMargin] = useState(0);
   const [showCollisions, setShowCollisions] = useState(false);
-  const arcs = useMemo(() => deriveArcs(initialKeys, grin, overrides), [grin, overrides]);
-  const transformed = useMemo(() => transformKeys(initialKeys, arcs, overrides), [arcs, overrides]);
+  const keys = presets[presetId].keys;
+  const arcs = useMemo(() => deriveArcs(keys, grin, overrides), [keys, grin, overrides]);
+  const transformed = useMemo(() => transformKeys(keys, arcs, overrides), [keys, arcs, overrides]);
   const selected = transformed.find((key) => key.id === selectedId) ?? transformed[0];
   const hardCollisions = useMemo(
     () => detectCollisions(transformed, "hard", collisionMargin),
@@ -206,8 +210,19 @@ export function App() {
       : "0 hard overlaps / 0 soft warnings";
   }, [hardCollisions, softCollisions, transformed]);
 
-  function updateGrin(row: typeof activeRow, patch: Partial<GrinConfig[typeof activeRow]>) {
-    setGrin((current) => ({ ...current, [row]: { ...current[row], ...patch } }));
+  function updateDip(value: number) {
+    setGrin((current) => ({ ...current, dip: value }));
+  }
+
+  function updateAngleOffset(row: typeof activeRow, value: number) {
+    setGrin((current) => ({ ...current, angleOffset: { ...current.angleOffset, [row]: value } }));
+  }
+
+  function selectPreset(id: PresetId) {
+    setPresetId(id);
+    setGrin(presets[id].grin);
+    setOverrides({});
+    setSelectedId(presets[id].keys[0]?.id ?? "");
   }
 
   function updateSelected(patch: KeyOverrides[string]) {
@@ -281,6 +296,7 @@ export function App() {
     const payload = {
       unit: "mm",
       unitSize: UNIT,
+      preset: presetId,
       grin,
       arcs,
       collisionMargin,
@@ -348,6 +364,14 @@ export function App() {
 
       <section className="workspace">
         <aside className="sidebar">
+          <div className="panel-title">
+            <span>Keyboard</span>
+          </div>
+          <div className="segmented">
+            {presetOrder.map((id) => (
+              <button key={id} className={presetId === id ? "active" : ""} onClick={() => selectPreset(id)}>{presets[id].label}</button>
+            ))}
+          </div>
           <div className="panel-title">
             <span>Layers</span>
             <Settings2 size={15} />
@@ -474,8 +498,8 @@ export function App() {
               <button key={row} className={activeRow === row ? "active" : ""} onClick={() => setActiveRow(row)}>{rowLabels[row]}</button>
             ))}
           </div>
-          <NumberInput label="Dip (center sink, mm)" value={grin[activeRow].dip} min={0} max={40} step={0.5} onChange={(value) => updateGrin(activeRow, { dip: value })} />
-          <NumberInput label="Angle offset" value={grin[activeRow].angleOffset} min={-10} max={10} step={0.1} onChange={(value) => updateGrin(activeRow, { angleOffset: value })} />
+          <NumberInput label="Dip (center sink, mm)" value={grin.dip} min={0} max={25} step={0.5} onChange={updateDip} />
+          <NumberInput label="Angle offset" value={grin.angleOffset[activeRow]} min={-10} max={10} step={0.1} onChange={(value) => updateAngleOffset(activeRow, value)} />
           <div className="section-label">Derived (read-only)</div>
           <div className="derived-values">
             <span>Radius {arcs[activeRow].radius.toFixed(1)}mm</span>

@@ -38,12 +38,12 @@ export type ArcParams = {
 
 export type ArcConfig = Record<Extract<RowId, "top" | "home" | "bottom">, ArcParams>;
 
-export type GrinRowParams = {
+export type GrinParams = {
   dip: number;
-  angleOffset: number;
+  angleOffset: Record<Extract<RowId, "top" | "home" | "bottom">, number>;
 };
 
-export type GrinConfig = Record<Extract<RowId, "top" | "home" | "bottom">, GrinRowParams>;
+export type PresetId = "grin" | "vault35" | "niuniu34";
 
 export type TransformedKey = KeySpec & {
   originalX: number;

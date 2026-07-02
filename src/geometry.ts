@@ -1,5 +1,5 @@
 import { UNIT } from "./layout";
-import type { ArcConfig, ArcParams, CollisionKind, GrinConfig, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
+import type { ArcConfig, ArcParams, CollisionKind, GrinParams, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
 
 const alphaRows: Extract<RowId, "top" | "home" | "bottom">[] = ["top", "home", "bottom"];
 const alphaRowSet = new Set<RowId>(alphaRows);
@@ -53,21 +53,33 @@ function solveRadiusForDip(dip: number, edgeIndex: number): number {
   return (lo + hi) / 2;
 }
 
-export function deriveArcs(keys: KeySpec[], grin: GrinConfig, overrides: KeyOverrides): ArcConfig {
+/**
+ * Derives one shared-center circle family from a single `dip` (home row is
+ * the reference arc) so all three rows curve as concentric arcs: row-to-row
+ * spacing stays a constant UNIT along the curve instead of drifting.
+ */
+export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides): ArcConfig {
   const rowInfo = getRowGrinInfo(keys, overrides);
+  const homeInfo = rowInfo.get("home");
+  if (!homeInfo) {
+    const arcs = {} as ArcConfig;
+    for (const row of alphaRows) {
+      arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
+    }
+    return arcs;
+  }
+
+  const radiusHome = solveRadiusForDip(grin.dip, homeInfo.maxHalf);
+  const centerX = homeInfo.rowCenterX;
+  const centerY = homeInfo.rowStandardY + grin.dip - radiusHome;
+
   const arcs = {} as ArcConfig;
   for (const row of alphaRows) {
     const info = rowInfo.get(row);
-    const rowParams = grin[row];
-    if (!info) {
-      arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: rowParams.angleOffset };
-      continue;
-    }
-    const radius = solveRadiusForDip(rowParams.dip, info.maxHalf);
+    const rowStandardY = info?.rowStandardY ?? homeInfo.rowStandardY;
+    const radius = radiusHome + (rowStandardY - homeInfo.rowStandardY);
     const angleStep = (UNIT / radius) * (180 / Math.PI);
-    const centerX = info.rowCenterX;
-    const centerY = info.rowStandardY + rowParams.dip - radius;
-    arcs[row] = { radius, centerX, centerY, angleStep, angleOffset: rowParams.angleOffset };
+    arcs[row] = { radius, centerX, centerY, angleStep, angleOffset: grin.angleOffset[row] };
   }
   return arcs;
 }
@@ -109,13 +121,15 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
 
     if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRowSet.has(key.row)) {
       const arc = arcs[key.row as keyof ArcConfig];
-      const rowCenter = rowCenters.get(key.row) ?? originalCenterX;
-      const indexFromCenter = (originalCenterX - rowCenter) / UNIT;
-      const maxHalf = rowInfo.get(key.row)?.maxHalf ?? 5;
-      const pos = arcPosition(arc, indexFromCenter);
+      const indexFromArcCenter = (originalCenterX - arc.centerX) / UNIT;
+      const pos = arcPosition(arc, indexFromArcCenter);
       transformedX = pos.x;
       transformedY = pos.y;
-      const edgeFade = Math.min(1, (maxHalf - Math.abs(indexFromCenter)) / 1.5);
+
+      const rowCenter = rowCenters.get(key.row) ?? originalCenterX;
+      const indexFromRowCenter = (originalCenterX - rowCenter) / UNIT;
+      const maxHalf = rowInfo.get(key.row)?.maxHalf ?? 5;
+      const edgeFade = Math.min(1, (maxHalf - Math.abs(indexFromRowCenter)) / 1.5 + 0.33);
       transformedRotation = rotationFollowsTangent ? pos.tangentDeg * edgeFade : key.rotation;
     }
 
