@@ -14,9 +14,9 @@ import {
   Settings2,
   TriangleAlert,
 } from "lucide-react";
-import { compositeArcPosition, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
-import { defaultArcs, initialKeys, UNIT } from "./layout";
-import type { ArcConfig, KeyOverrides, KeyState, RowId, ToolMode, TransformedKey } from "./types";
+import { deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
+import { defaultGrin, initialKeys, UNIT } from "./layout";
+import type { ArcConfig, GrinConfig, KeyOverrides, KeyState, RowId, ToolMode, TransformedKey } from "./types";
 
 const stateLabels: Record<KeyState, string> = {
   fixed: "Fixed",
@@ -57,24 +57,13 @@ function setOverride(overrides: KeyOverrides, keyId: string, next: KeyOverrides[
 
 function arcPath(row: Extract<RowId, "top" | "home" | "bottom">, arcs: ArcConfig) {
   const arc = arcs[row];
-  if (arc.radius2 <= 0) {
-    const start = ((arc.angleOffset - arc.angleStep * 5.1) * Math.PI) / 180;
-    const end = ((arc.angleOffset + arc.angleStep * 5.1) * Math.PI) / 180;
-    const sx = arc.centerX + Math.sin(start) * arc.radius;
-    const sy = arc.centerY + Math.cos(start) * arc.radius;
-    const ex = arc.centerX + Math.sin(end) * arc.radius;
-    const ey = arc.centerY + Math.cos(end) * arc.radius;
-    return `M ${sx} ${sy} A ${arc.radius} ${arc.radius} 0 0 0 ${ex} ${ey}`;
-  }
-  const steps = 80;
-  const halfRange = 5.5;
-  const points: string[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const col = -halfRange + (i / steps) * halfRange * 2;
-    const pt = compositeArcPosition(arc, col, halfRange);
-    points.push(`${pt.x},${pt.y}`);
-  }
-  return `M ${points[0]} ` + points.slice(1).map((p) => `L ${p}`).join(" ");
+  const start = ((arc.angleOffset - arc.angleStep * 5.1) * Math.PI) / 180;
+  const end = ((arc.angleOffset + arc.angleStep * 5.1) * Math.PI) / 180;
+  const sx = arc.centerX + Math.sin(start) * arc.radius;
+  const sy = arc.centerY + Math.cos(start) * arc.radius;
+  const ex = arc.centerX + Math.sin(end) * arc.radius;
+  const ey = arc.centerY + Math.cos(end) * arc.radius;
+  return `M ${sx} ${sy} A ${arc.radius} ${arc.radius} 0 0 0 ${ex} ${ey}`;
 }
 
 function keyClass(key: TransformedKey, selectedId: string, collisions: Set<string>) {
@@ -178,10 +167,11 @@ export function App() {
   const [mode, setMode] = useState<ToolMode>("select");
   const [selectedId, setSelectedId] = useState("F");
   const [activeRow, setActiveRow] = useState<Extract<RowId, "top" | "home" | "bottom">>("home");
-  const [arcs, setArcs] = useState<ArcConfig>(defaultArcs);
+  const [grin, setGrin] = useState<GrinConfig>(defaultGrin);
   const [overrides, setOverrides] = useState<KeyOverrides>({});
   const [collisionMargin, setCollisionMargin] = useState(0);
   const [showCollisions, setShowCollisions] = useState(false);
+  const arcs = useMemo(() => deriveArcs(initialKeys, grin, overrides), [grin, overrides]);
   const transformed = useMemo(() => transformKeys(initialKeys, arcs, overrides), [arcs, overrides]);
   const selected = transformed.find((key) => key.id === selectedId) ?? transformed[0];
   const hardCollisions = useMemo(
@@ -216,8 +206,8 @@ export function App() {
       : "0 hard overlaps / 0 soft warnings";
   }, [hardCollisions, softCollisions, transformed]);
 
-  function updateArc(row: typeof activeRow, patch: Partial<ArcConfig[typeof activeRow]>) {
-    setArcs((current) => ({ ...current, [row]: { ...current[row], ...patch } }));
+  function updateGrin(row: typeof activeRow, patch: Partial<GrinConfig[typeof activeRow]>) {
+    setGrin((current) => ({ ...current, [row]: { ...current[row], ...patch } }));
   }
 
   function updateSelected(patch: KeyOverrides[string]) {
@@ -291,6 +281,7 @@ export function App() {
     const payload = {
       unit: "mm",
       unitSize: UNIT,
+      grin,
       arcs,
       collisionMargin,
       keys: transformed.map((key) => ({
@@ -426,9 +417,6 @@ export function App() {
                 <g key={row} className={`arc-guide arc-${row}`}>
                   <path d={arcPath(row, arcs)} />
                   <circle cx={arcs[row].centerX} cy={arcs[row].centerY} r="1.4" />
-                  {arcs[row].radius2 > 0 && (
-                    <circle cx={arcs[row].centerX} cy={arcs[row].centerY2} r="1.4" strokeDasharray="1.5 1" />
-                  )}
                 </g>
               ))}
             </g>
@@ -486,15 +474,14 @@ export function App() {
               <button key={row} className={activeRow === row ? "active" : ""} onClick={() => setActiveRow(row)}>{rowLabels[row]}</button>
             ))}
           </div>
-          <NumberInput label="Radius" value={arcs[activeRow].radius} min={150} max={420} step={1} onChange={(value) => updateArc(activeRow, { radius: value })} />
-          <NumberInput label="Angle step" value={arcs[activeRow].angleStep} min={1.5} max={7} step={0.05} onChange={(value) => updateArc(activeRow, { angleStep: value })} />
-          <NumberInput label="Angle offset" value={arcs[activeRow].angleOffset} min={-35} max={20} step={0.1} onChange={(value) => updateArc(activeRow, { angleOffset: value })} />
-          <NumberInput label="Center X" value={arcs[activeRow].centerX} min={20} max={180} step={0.5} onChange={(value) => updateArc(activeRow, { centerX: value })} />
-          <NumberInput label="Center Y" value={arcs[activeRow].centerY} min={-260} max={20} step={0.5} onChange={(value) => updateArc(activeRow, { centerY: value })} />
-          <div className="section-label">S-curve</div>
-          <NumberInput label="Radius 2" value={arcs[activeRow].radius2} min={0} max={420} step={1} onChange={(value) => updateArc(activeRow, { radius2: value })} />
-          <NumberInput label="Center Y2" value={arcs[activeRow].centerY2} min={-260} max={500} step={0.5} onChange={(value) => updateArc(activeRow, { centerY2: value })} />
-          <NumberInput label="Blend" value={arcs[activeRow].blend} min={0} max={1} step={0.05} onChange={(value) => updateArc(activeRow, { blend: value })} />
+          <NumberInput label="Dip (center sink, mm)" value={grin[activeRow].dip} min={0} max={40} step={0.5} onChange={(value) => updateGrin(activeRow, { dip: value })} />
+          <NumberInput label="Angle offset" value={grin[activeRow].angleOffset} min={-10} max={10} step={0.1} onChange={(value) => updateGrin(activeRow, { angleOffset: value })} />
+          <div className="section-label">Derived (read-only)</div>
+          <div className="derived-values">
+            <span>Radius {arcs[activeRow].radius.toFixed(1)}mm</span>
+            <span>Center ({arcs[activeRow].centerX.toFixed(1)}, {arcs[activeRow].centerY.toFixed(1)})</span>
+            <span>Angle step {arcs[activeRow].angleStep.toFixed(2)}°</span>
+          </div>
           <div className="section-label">Collision</div>
           <NumberInput label="Collision margin" value={collisionMargin} min={0} max={4} step={0.1} onChange={setCollisionMargin} />
         </aside>

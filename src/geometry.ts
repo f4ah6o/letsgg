@@ -1,41 +1,83 @@
 import { UNIT } from "./layout";
-import type { ArcConfig, CollisionKind, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
+import type { ArcConfig, ArcParams, CollisionKind, GrinConfig, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
 
-const alphaRows = new Set<RowId>(["top", "home", "bottom"]);
+const alphaRows: Extract<RowId, "top" | "home" | "bottom">[] = ["top", "home", "bottom"];
+const alphaRowSet = new Set<RowId>(alphaRows);
 const stateOrder: KeyState[] = ["fixed", "semiFixed", "grin", "ignored"];
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1)));
-  return t * t * (3 - 2 * t);
-}
+type RowGrinInfo = {
+  keys: KeySpec[];
+  rowCenterX: number;
+  rowStandardY: number;
+  maxHalf: number;
+};
 
-export function compositeArcPosition(
-  arc: { radius: number; centerX: number; centerY: number; radius2: number; centerY2: number; blend: number; angleStep: number; angleOffset: number },
-  indexFromCenter: number,
-  maxHalf: number,
-): { x: number; y: number; tangentDeg: number } {
-  const angle = arc.angleOffset + indexFromCenter * arc.angleStep;
-  const rad = (angle * Math.PI) / 180;
-  const sinA = Math.sin(rad);
-  const cosA = Math.cos(rad);
-
-  const px = arc.centerX + sinA * arc.radius;
-  const py = arc.centerY + cosA * arc.radius;
-
-  if (arc.radius2 === 0) {
-    return { x: px, y: py, tangentDeg: -angle };
+function getRowGrinInfo(keys: KeySpec[], overrides: KeyOverrides): Map<RowId, RowGrinInfo> {
+  const grinByRow = new Map<RowId, KeySpec[]>();
+  for (const key of keys) {
+    const effectiveState = overrides[key.id]?.state ?? key.state;
+    if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRowSet.has(key.row)) {
+      const rowKeys = grinByRow.get(key.row) ?? [];
+      rowKeys.push(key);
+      grinByRow.set(key.row, rowKeys);
+    }
   }
 
-  const sx = arc.centerX + sinA * arc.radius2;
-  const sy = arc.centerY2 - cosA * arc.radius2;
+  const info = new Map<RowId, RowGrinInfo>();
+  for (const [row, rowKeys] of grinByRow) {
+    const centers = rowKeys.map((key) => key.x + (key.w * UNIT) / 2);
+    const rowCenterX = (Math.min(...centers) + Math.max(...centers)) / 2;
+    const rowStandardY = rowKeys[0].y + (rowKeys[0].h * UNIT) / 2;
+    const maxHalf = Math.max(...centers.map((c) => Math.abs(c - rowCenterX))) / UNIT;
+    info.set(row, { keys: rowKeys, rowCenterX, rowStandardY, maxHalf });
+  }
+  return info;
+}
 
-  const normalizedDist = Math.abs(indexFromCenter) / (maxHalf || 1);
-  const threshold = 1 - arc.blend;
-  const t = smoothstep(threshold - 0.2, threshold + 0.2, normalizedDist);
+/**
+ * Solves radius R such that a circular arc, sampled at UNIT-mm arc-length
+ * spacing, dips by `dip` mm at its center relative to its flat edges.
+ * f(R) = R * (1 - cos(edgeIndex * UNIT / R)) - dip is monotonically
+ * decreasing over R in [edgeIndex*UNIT/pi, +inf), so bisection is safe.
+ */
+function solveRadiusForDip(dip: number, edgeIndex: number): number {
+  if (dip <= 0.01 || edgeIndex <= 0) return 100000;
+  const arcLen = edgeIndex * UNIT;
+  const f = (radius: number) => radius * (1 - Math.cos(arcLen / radius)) - dip;
+  let lo = arcLen / Math.PI;
+  let hi = 1e7;
+  for (let i = 0; i < 60; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
 
+export function deriveArcs(keys: KeySpec[], grin: GrinConfig, overrides: KeyOverrides): ArcConfig {
+  const rowInfo = getRowGrinInfo(keys, overrides);
+  const arcs = {} as ArcConfig;
+  for (const row of alphaRows) {
+    const info = rowInfo.get(row);
+    const rowParams = grin[row];
+    if (!info) {
+      arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: rowParams.angleOffset };
+      continue;
+    }
+    const radius = solveRadiusForDip(rowParams.dip, info.maxHalf);
+    const angleStep = (UNIT / radius) * (180 / Math.PI);
+    const centerX = info.rowCenterX;
+    const centerY = info.rowStandardY + rowParams.dip - radius;
+    arcs[row] = { radius, centerX, centerY, angleStep, angleOffset: rowParams.angleOffset };
+  }
+  return arcs;
+}
+
+export function arcPosition(arc: ArcParams, indexFromCenter: number): { x: number; y: number; tangentDeg: number } {
+  const angle = arc.angleOffset + indexFromCenter * arc.angleStep;
+  const rad = (angle * Math.PI) / 180;
   return {
-    x: px + (sx - px) * t,
-    y: py + (sy - py) * t,
+    x: arc.centerX + Math.sin(rad) * arc.radius,
+    y: arc.centerY + Math.cos(rad) * arc.radius,
     tangentDeg: -angle,
   };
 }
@@ -45,20 +87,10 @@ export function cycleState(state: KeyState): KeyState {
 }
 
 export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOverrides): TransformedKey[] {
-  const grinByRow = new Map<RowId, KeySpec[]>();
-  for (const key of keys) {
-    const effectiveState = overrides[key.id]?.state ?? key.state;
-    if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRows.has(key.row)) {
-      const rowKeys = grinByRow.get(key.row) ?? [];
-      rowKeys.push(key);
-      grinByRow.set(key.row, rowKeys);
-    }
-  }
-
+  const rowInfo = getRowGrinInfo(keys, overrides);
   const rowCenters = new Map<RowId, number>();
-  for (const [row, rowKeys] of grinByRow) {
-    const centers = rowKeys.map((key) => key.x + (key.w * UNIT) / 2);
-    rowCenters.set(row, (Math.min(...centers) + Math.max(...centers)) / 2);
+  for (const [row, info] of rowInfo) {
+    rowCenters.set(row, info.rowCenterX);
   }
 
   const result = keys.map((key) => {
@@ -75,18 +107,15 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     let transformedY = originalCenterY;
     let transformedRotation = key.rotation;
 
-    if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRows.has(key.row)) {
+    if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRowSet.has(key.row)) {
       const arc = arcs[key.row as keyof ArcConfig];
       const rowCenter = rowCenters.get(key.row) ?? originalCenterX;
       const indexFromCenter = (originalCenterX - rowCenter) / UNIT;
-      const grinKeys = grinByRow.get(key.row) ?? [];
-      const maxHalf = grinKeys.length > 0
-        ? Math.max(...grinKeys.map((k) => Math.abs(k.x + (k.w * UNIT) / 2 - rowCenter))) / UNIT
-        : 5;
-      const pos = compositeArcPosition(arc, indexFromCenter, maxHalf);
+      const maxHalf = rowInfo.get(key.row)?.maxHalf ?? 5;
+      const pos = arcPosition(arc, indexFromCenter);
       transformedX = pos.x;
       transformedY = pos.y;
-      const edgeFade = Math.min(1, (maxHalf - Math.abs(indexFromCenter) + 0.5) / 2.0);
+      const edgeFade = Math.min(1, (maxHalf - Math.abs(indexFromCenter)) / 1.5);
       transformedRotation = rotationFollowsTangent ? pos.tangentDeg * edgeFade : key.rotation;
     }
 

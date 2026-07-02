@@ -442,6 +442,15 @@ button {
   margin-top: 4px;
 }
 
+.derived-values {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #687684;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .segmented {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;

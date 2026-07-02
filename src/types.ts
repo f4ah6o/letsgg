@@ -34,12 +34,16 @@ export type ArcParams = {
   centerY: number;
   angleStep: number;
   angleOffset: number;
-  radius2: number;
-  centerY2: number;
-  blend: number;
 };
 
 export type ArcConfig = Record<Extract<RowId, "top" | "home" | "bottom">, ArcParams>;
+
+export type GrinRowParams = {
+  dip: number;
+  angleOffset: number;
+};
+
+export type GrinConfig = Record<Extract<RowId, "top" | "home" | "bottom">, GrinRowParams>;
 
 export type TransformedKey = KeySpec & {
   originalX: number;
