@@ -17,6 +17,8 @@ type RowGrinInfo = {
   rowCenterX: number;
   rowStandardY: number;
   maxHalf: number;
+  minCenterX: number;
+  maxCenterX: number;
 };
 
 function getRowGrinInfo(keys: KeySpec[], overrides: KeyOverrides): Map<RowId, RowGrinInfo> {
@@ -33,10 +35,12 @@ function getRowGrinInfo(keys: KeySpec[], overrides: KeyOverrides): Map<RowId, Ro
   const info = new Map<RowId, RowGrinInfo>();
   for (const [row, rowKeys] of grinByRow) {
     const centers = rowKeys.map((key) => key.x + (key.w * UNIT) / 2);
-    const rowCenterX = (Math.min(...centers) + Math.max(...centers)) / 2;
+    const minCenterX = Math.min(...centers);
+    const maxCenterX = Math.max(...centers);
+    const rowCenterX = (minCenterX + maxCenterX) / 2;
     const rowStandardY = rowKeys[0].y + (rowKeys[0].h * UNIT) / 2;
     const maxHalf = Math.max(...centers.map((c) => Math.abs(c - rowCenterX))) / UNIT;
-    info.set(row, { keys: rowKeys, rowCenterX, rowStandardY, maxHalf });
+    info.set(row, { keys: rowKeys, rowCenterX, rowStandardY, maxHalf, minCenterX, maxCenterX });
   }
   return info;
 }
@@ -61,26 +65,33 @@ function solveRadiusForDip(dip: number, edgeIndex: number): number {
 }
 
 /**
- * Solves each row's circle for the one shared `dip`, so every row's outermost
- * grin key lands back on its own grid row — level with the flat outer keys,
- * the way the original Grin nests Q/W, TAB/S and SHIFT/X. Rows sag by the
- * same dip at center, which keeps them visually parallel even though the
- * radii differ per row span.
+ * Solves each row's circle for the one shared `dip`, anchoring every row's
+ * center X to the home row's grin-block center so the arc-guide axis stays
+ * a single vertical line instead of drifting sideways with each row's own
+ * physical stagger. Because rows are staggered, a row's near and far edges
+ * sit at different distances from that shared axis; the radius is solved
+ * against the farther edge so it exactly returns to flat there — the nearer
+ * edge lands a hair short of perfectly flat (small tradeoff for a straight
+ * shared axis instead of Q/W, TAB/S, SHIFT/X each drifting apart).
  */
 export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides): ArcConfig {
   const rowInfo = getRowGrinInfo(keys, overrides);
+  const sharedCenterX = rowInfo.get("home")?.rowCenterX ?? 0;
   const arcs = {} as ArcConfig;
   for (const row of arcRows) {
     const info = rowInfo.get(row);
     if (!info) {
-      arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
+      arcs[row] = { radius: 100000, centerX: sharedCenterX, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
       continue;
     }
-    const radius = solveRadiusForDip(grin.dip, info.maxHalf);
+    const leftSpan = Math.abs(sharedCenterX - info.minCenterX);
+    const rightSpan = Math.abs(info.maxCenterX - sharedCenterX);
+    const farEdgeIndex = Math.max(leftSpan, rightSpan) / UNIT;
+    const radius = solveRadiusForDip(grin.dip, farEdgeIndex);
     const angleStep = (UNIT / radius) * (180 / Math.PI);
     arcs[row] = {
       radius,
-      centerX: info.rowCenterX,
+      centerX: sharedCenterX,
       centerY: info.rowStandardY + grin.dip - radius,
       angleStep,
       angleOffset: grin.angleOffset[row],
