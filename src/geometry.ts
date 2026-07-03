@@ -61,32 +61,30 @@ function solveRadiusForDip(dip: number, edgeIndex: number): number {
 }
 
 /**
- * Derives one shared-center circle family from a single `dip` (home row is
- * the reference arc) so all three rows curve as concentric arcs: row-to-row
- * spacing stays a constant UNIT along the curve instead of drifting.
+ * Solves each row's circle for the one shared `dip`, so every row's outermost
+ * grin key lands back on its own grid row — level with the flat outer keys,
+ * the way the original Grin nests Q/W, TAB/S and SHIFT/X. Rows sag by the
+ * same dip at center, which keeps them visually parallel even though the
+ * radii differ per row span.
  */
 export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides): ArcConfig {
   const rowInfo = getRowGrinInfo(keys, overrides);
-  const homeInfo = rowInfo.get("home");
-  if (!homeInfo) {
-    const arcs = {} as ArcConfig;
-    for (const row of arcRows) {
-      arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
-    }
-    return arcs;
-  }
-
-  const radiusHome = solveRadiusForDip(grin.dip, homeInfo.maxHalf);
-  const centerY = homeInfo.rowStandardY + grin.dip - radiusHome;
-
   const arcs = {} as ArcConfig;
   for (const row of arcRows) {
     const info = rowInfo.get(row);
-    const rowStandardY = info?.rowStandardY ?? homeInfo.rowStandardY;
-    const centerX = info?.rowCenterX ?? homeInfo.rowCenterX;
-    const radius = radiusHome + (rowStandardY - homeInfo.rowStandardY);
+    if (!info) {
+      arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
+      continue;
+    }
+    const radius = solveRadiusForDip(grin.dip, info.maxHalf);
     const angleStep = (UNIT / radius) * (180 / Math.PI);
-    arcs[row] = { radius, centerX, centerY, angleStep, angleOffset: grin.angleOffset[row] };
+    arcs[row] = {
+      radius,
+      centerX: info.rowCenterX,
+      centerY: info.rowStandardY + grin.dip - radius,
+      angleStep,
+      angleOffset: grin.angleOffset[row],
+    };
   }
   return arcs;
 }
@@ -136,7 +134,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
       const rowCenter = rowCenters.get(key.row) ?? originalCenterX;
       const indexFromRowCenter = (originalCenterX - rowCenter) / UNIT;
       const maxHalf = rowInfo.get(key.row)?.maxHalf ?? 5;
-      const edgeFade = Math.min(1, (maxHalf - Math.abs(indexFromRowCenter)) / 1.5 + 0.33);
+      const edgeFade = Math.min(1, (maxHalf - Math.abs(indexFromRowCenter)) / 1.5 + 0.5);
       transformedRotation = rotationFollowsTangent ? pos.tangentDeg * edgeFade : key.rotation;
     }
 
