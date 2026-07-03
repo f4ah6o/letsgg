@@ -304,14 +304,13 @@ export function App() {
   const copyToClipboard = useCallback(async () => {
     try {
       const canvas = await snapshotCanvas(4);
-      canvas.toBlob(async (pngBlob) => {
-        if (!pngBlob) return;
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
-        setCopyStatus("ok");
-        setTimeout(() => setCopyStatus(""), 1500);
-      }, "image/png");
+      const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!pngBlob) throw new Error("failed to rasterize canvas");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+      setCopyStatus("ok");
     } catch {
       setCopyStatus("fail");
+    } finally {
       setTimeout(() => setCopyStatus(""), 1500);
     }
   }, [snapshotCanvas]);
