@@ -48,31 +48,6 @@ const outerKey = (
   state: "semiFixed",
 });
 
-const arrowKey = (
-  id: string,
-  label: string,
-  row: KeySpec["row"],
-  col: number,
-  x: number,
-  y: number,
-): KeySpec => ({
-  id,
-  label,
-  row,
-  col,
-  x: x * U,
-  y: y * U,
-  w: 1,
-  h: 1,
-  visualW: 0.94,
-  visualH: 0.94,
-  hardW: 0.72,
-  hardH: 0.72,
-  zone: "arrowCluster",
-  rotation: 0,
-  state: "semiFixed",
-});
-
 const thumbKey = (
   id: string,
   label: string,
@@ -80,7 +55,6 @@ const thumbKey = (
   x: number,
   y: number,
   w: number,
-  rotation = 0,
 ): KeySpec => ({
   id,
   label,
@@ -95,55 +69,9 @@ const thumbKey = (
   hardW: Math.min(w, 0.72),
   hardH: 0.72,
   zone: "thumb",
-  rotation,
-  state: "fixed",
+  rotation: 0,
+  state: "grin",
 });
-
-const grinKeys: KeySpec[] = [
-  outerKey("Q", "Q", "top", 0, -0.18, -0.3, 1.2, "leftOuter"),
-  alphaKey("W", "W", "top", 1, 1, 0),
-  alphaKey("E", "E", "top", 2, 2, 0),
-  alphaKey("R", "R", "top", 3, 3, 0),
-  alphaKey("T", "T", "top", 4, 4, 0),
-  alphaKey("Y", "Y", "top", 5, 5, 0),
-  alphaKey("U", "U", "top", 6, 6, 0),
-  alphaKey("I", "I", "top", 7, 7, 0),
-  alphaKey("O", "O", "top", 8, 8, 0),
-  alphaKey("P", "P", "top", 9, 9, 0),
-  outerKey("bksp", "BKSP", "top", 10, 10.0, -0.3, 1.2, "rightOuter"),
-
-  outerKey("tab", "TAB", "home", 0, -0.18, 0.78, 1.45, "leftOuter"),
-  alphaKey("S", "S", "home", 1, 1.25, 1),
-  alphaKey("D", "D", "home", 2, 2.25, 1),
-  alphaKey("F", "F", "home", 3, 3.25, 1),
-  alphaKey("G", "G", "home", 4, 4.25, 1),
-  alphaKey("H", "H", "home", 5, 5.25, 1),
-  alphaKey("J", "J", "home", 6, 6.25, 1),
-  alphaKey("K", "K", "home", 7, 7.25, 1),
-  alphaKey("L", "L", "home", 8, 8.25, 1),
-  outerKey("enter", "ENTER", "home", 9, 9.72, 0.78, 1.95, "rightOuter"),
-
-  outerKey("shift", "SHIFT", "bottom", 0, -0.18, 1.85, 1.9, "leftOuter"),
-  alphaKey("X", "X", "bottom", 1, 1.5, 2),
-  alphaKey("C", "C", "bottom", 2, 2.5, 2),
-  alphaKey("V", "V", "bottom", 3, 3.5, 2),
-  alphaKey("B", "B", "bottom", 4, 4.5, 2),
-  alphaKey("N", "N", "bottom", 5, 5.5, 2),
-  alphaKey("M", "M", "bottom", 6, 6.5, 2),
-  alphaKey("slash", "? /", "bottom", 7, 7.5, 2),
-  arrowKey("up", "UP", "bottom", 8, 9.34, 3.03),
-  { ...outerKey("fn", "FN", "bottom", 9, 10.88, 2.2, 1.2, "rightOuter"), state: "fixed" },
-
-  thumbKey("ctrl", "CTRL", 0, -0.1, 3.64, 1, 0),
-  thumbKey("sys", "SYS", 1, 0.9, 3.64, 1, 0),
-  thumbKey("alt", "ALT", 2, 1.95, 3.58, 1, -10),
-  thumbKey("thumbL", "", 3, 3.08, 3.76, 1.45, -10),
-  thumbKey("space", "", 4, 4.62, 3.84, 2.1, 0),
-  thumbKey("thumbR", "", 5, 6.84, 3.66, 1.05, 12),
-  arrowKey("left", "LEFT", "thumb", 6, 8.18, 3.78),
-  arrowKey("down", "DOWN", "thumb", 7, 9.22, 3.78),
-  arrowKey("right", "RIGHT", "thumb", 8, 10.26, 3.78),
-];
 
 const vault35Keys: KeySpec[] = [
   outerKey("Q", "Q", "top", 0, 0, 0, 1, "leftOuter"),
@@ -180,12 +108,12 @@ const vault35Keys: KeySpec[] = [
   alphaKey("period", "❯", "bottom", 8, 8.75, 2),
   outerKey("shift", "⇧", "bottom", 9, 9.75, 2, 1.25, "rightOuter"),
 
-  thumbKey("modL1", "", 0, 0.25, 3.5, 1.5, 0),
-  thumbKey("modL2", "", 1, 1.75, 3.5, 1.25, 0),
-  thumbKey("spaceL", "", 2, 3.0, 3.5, 2.25, 0),
-  thumbKey("spaceR", "", 3, 5.25, 3.5, 2.25, 0),
-  thumbKey("modR1", "", 4, 7.5, 3.5, 1.5, 0),
-  thumbKey("modR2", "", 5, 9.0, 3.5, 1.25, 0),
+  thumbKey("modL1", "", 0, 0.25, 3, 1.5),
+  thumbKey("modL2", "", 1, 1.75, 3, 1.25),
+  thumbKey("spaceL", "", 2, 3.0, 3, 2.25),
+  thumbKey("spaceR", "", 3, 5.25, 3, 2.25),
+  thumbKey("modR1", "", 4, 7.5, 3, 1.5),
+  thumbKey("modR2", "", 5, 9.0, 3, 1.25),
 ];
 
 const niuniu34Keys: KeySpec[] = [
@@ -223,26 +151,26 @@ const niuniu34Keys: KeySpec[] = [
   alphaKey("period", ">", "bottom", 8, 8.75, 2),
   outerKey("shiftR", "SHIFT", "bottom", 9, 9.75, 2, 1.25, "rightOuter"),
 
-  thumbKey("mod1", "", 0, 2.25, 3.5, 1, 0),
-  thumbKey("spaceL", "", 1, 3.25, 3.5, 2.75, 0),
-  thumbKey("spaceR", "", 2, 6.0, 3.5, 2.75, 0),
-  thumbKey("mod2", "", 3, 8.75, 3.5, 1, 0),
+  thumbKey("mod1", "", 0, 1.5, 3, 1),
+  thumbKey("spaceL", "", 1, 2.5, 3, 2.75),
+  thumbKey("spaceR", "", 2, 5.25, 3, 2.75),
+  thumbKey("mod2", "", 3, 8.0, 3, 1),
 ];
 
+const defaultGrinParams = (): GrinParams => ({
+  dip: 10,
+  angleOffset: { top: 0, home: 0, bottom: 0, thumb: 0 },
+});
+
 export const presets: Record<PresetId, { label: string; keys: KeySpec[]; grin: GrinParams }> = {
-  grin: {
-    label: "Grin",
-    keys: grinKeys,
-    grin: { dip: 10, angleOffset: { top: 0, home: 0, bottom: 0 } },
-  },
   vault35: {
     label: "Vault35",
     keys: vault35Keys,
-    grin: { dip: 10, angleOffset: { top: 0, home: 0, bottom: 0 } },
+    grin: defaultGrinParams(),
   },
   niuniu34: {
     label: "niuniu #34",
     keys: niuniu34Keys,
-    grin: { dip: 10, angleOffset: { top: 0, home: 0, bottom: 0 } },
+    grin: defaultGrinParams(),
   },
 };

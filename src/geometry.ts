@@ -1,9 +1,16 @@
 import { UNIT } from "./layout";
-import type { ArcConfig, ArcParams, CollisionKind, GrinParams, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
+import type { ArcConfig, ArcParams, ArcRowId, CollisionKind, GrinParams, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
 
-const alphaRows: Extract<RowId, "top" | "home" | "bottom">[] = ["top", "home", "bottom"];
-const alphaRowSet = new Set<RowId>(alphaRows);
+const arcRows: ArcRowId[] = ["top", "home", "bottom", "thumb"];
+const arcRowSet = new Set<RowId>(arcRows);
 const stateOrder: KeyState[] = ["fixed", "semiFixed", "grin", "ignored"];
+
+function isArcGrinKey(key: KeySpec, effectiveState: KeyState): boolean {
+  if (effectiveState !== "grin") return false;
+  if (key.zone === "centerGrin" && arcRowSet.has(key.row)) return true;
+  if (key.zone === "thumb" && key.row === "thumb") return true;
+  return false;
+}
 
 type RowGrinInfo = {
   keys: KeySpec[];
@@ -16,7 +23,7 @@ function getRowGrinInfo(keys: KeySpec[], overrides: KeyOverrides): Map<RowId, Ro
   const grinByRow = new Map<RowId, KeySpec[]>();
   for (const key of keys) {
     const effectiveState = overrides[key.id]?.state ?? key.state;
-    if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRowSet.has(key.row)) {
+    if (isArcGrinKey(key, effectiveState)) {
       const rowKeys = grinByRow.get(key.row) ?? [];
       rowKeys.push(key);
       grinByRow.set(key.row, rowKeys);
@@ -63,20 +70,20 @@ export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOver
   const homeInfo = rowInfo.get("home");
   if (!homeInfo) {
     const arcs = {} as ArcConfig;
-    for (const row of alphaRows) {
+    for (const row of arcRows) {
       arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
     }
     return arcs;
   }
 
   const radiusHome = solveRadiusForDip(grin.dip, homeInfo.maxHalf);
-  const centerX = homeInfo.rowCenterX;
   const centerY = homeInfo.rowStandardY + grin.dip - radiusHome;
 
   const arcs = {} as ArcConfig;
-  for (const row of alphaRows) {
+  for (const row of arcRows) {
     const info = rowInfo.get(row);
     const rowStandardY = info?.rowStandardY ?? homeInfo.rowStandardY;
+    const centerX = info?.rowCenterX ?? homeInfo.rowCenterX;
     const radius = radiusHome + (rowStandardY - homeInfo.rowStandardY);
     const angleStep = (UNIT / radius) * (180 / Math.PI);
     arcs[row] = { radius, centerX, centerY, angleStep, angleOffset: grin.angleOffset[row] };
@@ -119,7 +126,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     let transformedY = originalCenterY;
     let transformedRotation = key.rotation;
 
-    if (effectiveState === "grin" && key.zone === "centerGrin" && alphaRowSet.has(key.row)) {
+    if (isArcGrinKey(key, effectiveState)) {
       const arc = arcs[key.row as keyof ArcConfig];
       const indexFromArcCenter = (originalCenterX - arc.centerX) / UNIT;
       const pos = arcPosition(arc, indexFromArcCenter);
@@ -160,24 +167,25 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     const leftGrin = grinKeys.reduce((a, b) => a.originalX < b.originalX ? a : b);
     const rightGrin = grinKeys.reduce((a, b) => a.originalX > b.originalX ? a : b);
 
+    // Rotated horizontal half-extent: a tilted rect reaches further sideways
+    // than half its width alone once its height projects onto the X axis.
     const leftRad = (leftGrin.transformedRotation * Math.PI) / 180;
-    const leftEdgeX = leftGrin.transformedX - (leftGrin.w * UNIT / 2) * Math.cos(leftRad);
-    const leftEdgeY = leftGrin.transformedY - (leftGrin.w * UNIT / 2) * Math.sin(leftRad);
+    const leftHalfExtentX = (leftGrin.w * UNIT / 2) * Math.cos(leftRad) + (leftGrin.h * UNIT / 2) * Math.abs(Math.sin(leftRad));
+    const leftEdgeX = leftGrin.transformedX - leftHalfExtentX;
 
     const rightRad = (rightGrin.transformedRotation * Math.PI) / 180;
-    const rightEdgeX = rightGrin.transformedX + (rightGrin.w * UNIT / 2) * Math.cos(rightRad);
-    const rightEdgeY = rightGrin.transformedY + (rightGrin.w * UNIT / 2) * Math.sin(rightRad);
+    const rightHalfExtentX = (rightGrin.w * UNIT / 2) * Math.cos(rightRad) + (rightGrin.h * UNIT / 2) * Math.abs(Math.sin(rightRad));
+    const rightEdgeX = rightGrin.transformedX + rightHalfExtentX;
 
     const leftOuters = result
       .filter(k => k.effectiveState === "semiFixed" && k.zone === "leftOuter" && k.row === row)
       .sort((a, b) => b.col - a.col);
 
     let curX = leftEdgeX;
-    let curY = leftEdgeY;
     for (const k of leftOuters) {
       const w = k.w * UNIT;
       k.transformedX = curX - w / 2 + k.nudgeX;
-      k.transformedY = curY + k.nudgeY;
+      k.transformedY = k.originalY + k.nudgeY;
       k.transformedRotation = 0;
       curX -= w;
     }
@@ -187,11 +195,10 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
       .sort((a, b) => a.col - b.col);
 
     curX = rightEdgeX;
-    curY = rightEdgeY;
     for (const k of rightOuters) {
       const w = k.w * UNIT;
       k.transformedX = curX + w / 2 + k.nudgeX;
-      k.transformedY = curY + k.nudgeY;
+      k.transformedY = k.originalY + k.nudgeY;
       k.transformedRotation = 0;
       curX += w;
     }

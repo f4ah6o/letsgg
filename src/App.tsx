@@ -16,9 +16,9 @@ import {
 } from "lucide-react";
 import { deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
 import { presets, UNIT } from "./layout";
-import type { ArcConfig, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
+import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
 
-const presetOrder: PresetId[] = ["grin", "vault35", "niuniu34"];
+const presetOrder: PresetId[] = ["vault35", "niuniu34"];
 
 const stateLabels: Record<KeyState, string> = {
   fixed: "Fixed",
@@ -45,7 +45,7 @@ const tools: { id: ToolMode; label: string; icon: typeof MousePointer2 }[] = [
   { id: "export", label: "Export", icon: Download },
 ];
 
-const editableRows: Extract<RowId, "top" | "home" | "bottom">[] = ["top", "home", "bottom"];
+const editableRows: ArcRowId[] = ["top", "home", "bottom", "thumb"];
 
 function setOverride(overrides: KeyOverrides, keyId: string, next: KeyOverrides[string]) {
   return {
@@ -57,7 +57,7 @@ function setOverride(overrides: KeyOverrides, keyId: string, next: KeyOverrides[
   };
 }
 
-function arcPath(row: Extract<RowId, "top" | "home" | "bottom">, arcs: ArcConfig) {
+function arcPath(row: ArcRowId, arcs: ArcConfig) {
   const arc = arcs[row];
   const start = ((arc.angleOffset - arc.angleStep * 5.1) * Math.PI) / 180;
   const end = ((arc.angleOffset + arc.angleStep * 5.1) * Math.PI) / 180;
@@ -168,9 +168,9 @@ export function App() {
   const [copyStatus, setCopyStatus] = useState<"" | "ok" | "fail">("");
   const [mode, setMode] = useState<ToolMode>("select");
   const [selectedId, setSelectedId] = useState("F");
-  const [activeRow, setActiveRow] = useState<Extract<RowId, "top" | "home" | "bottom">>("home");
-  const [presetId, setPresetId] = useState<PresetId>("grin");
-  const [grin, setGrin] = useState<GrinParams>(presets.grin.grin);
+  const [activeRow, setActiveRow] = useState<ArcRowId>("home");
+  const [presetId, setPresetId] = useState<PresetId>("vault35");
+  const [grin, setGrin] = useState<GrinParams>(presets.vault35.grin);
   const [overrides, setOverrides] = useState<KeyOverrides>({});
   const [collisionMargin, setCollisionMargin] = useState(0);
   const [showCollisions, setShowCollisions] = useState(false);
