@@ -28,12 +28,21 @@ export type KeyOverrides = Record<string, {
   rotationFollowsTangent?: boolean;
 }>;
 
+export type SideArc = {
+  spanArcLen: number;
+  transitionArcLen: number;
+  thetaT: number;
+  r2: number;
+};
+
 export type ArcParams = {
   radius: number;
   centerX: number;
   centerY: number;
   angleStep: number;
   angleOffset: number;
+  left: SideArc | null;
+  right: SideArc | null;
 };
 
 export type ArcRowId = Extract<RowId, "num" | "top" | "home" | "bottom" | "thumb">;

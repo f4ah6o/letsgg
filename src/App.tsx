@@ -14,7 +14,7 @@ import {
   Settings2,
   TriangleAlert,
 } from "lucide-react";
-import { deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
+import { compositePosition, deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
 import { presets, UNIT } from "./layout";
 import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
 
@@ -60,13 +60,27 @@ function setOverride(overrides: KeyOverrides, keyId: string, next: KeyOverrides[
 
 function arcPath(row: ArcRowId, arcs: ArcConfig) {
   const arc = arcs[row];
-  const start = ((arc.angleOffset - arc.angleStep * 5.1) * Math.PI) / 180;
-  const end = ((arc.angleOffset + arc.angleStep * 5.1) * Math.PI) / 180;
-  const sx = arc.centerX + Math.sin(start) * arc.radius;
-  const sy = arc.centerY + Math.cos(start) * arc.radius;
-  const ex = arc.centerX + Math.sin(end) * arc.radius;
-  const ey = arc.centerY + Math.cos(end) * arc.radius;
-  return `M ${sx} ${sy} A ${arc.radius} ${arc.radius} 0 0 0 ${ex} ${ey}`;
+  const leftReach = (arc.left?.spanArcLen ?? UNIT * 4) + UNIT * 0.75;
+  const rightReach = (arc.right?.spanArcLen ?? UNIT * 4) + UNIT * 0.75;
+  const steps = 64;
+  const points: string[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const s = -leftReach + ((leftReach + rightReach) * i) / steps;
+    const pos = compositePosition(arc, s);
+    points.push(`${pos.x},${pos.y}`);
+  }
+  return `M ${points[0]} ` + points.slice(1).map((p) => `L ${p}`).join(" ");
+}
+
+function easeCenter(arc: ArcConfig[ArcRowId], sideKey: "left" | "right") {
+  const side = arc[sideKey];
+  if (!side) return null;
+  const sign = sideKey === "right" ? 1 : -1;
+  const reach = arc.radius + side.r2;
+  return {
+    x: arc.centerX + sign * reach * Math.sin(side.thetaT),
+    y: arc.centerY + reach * Math.cos(side.thetaT),
+  };
 }
 
 function keyClass(key: TransformedKey, selectedId: string, collisions: Set<string>) {
@@ -442,6 +456,12 @@ export function App() {
                 <g key={row} className={`arc-guide arc-${row}`}>
                   <path d={arcPath(row, arcs)} />
                   <circle cx={arcs[row].centerX} cy={arcs[row].centerY} r="1.4" />
+                  {(["left", "right"] as const).map((sideKey) => {
+                    const center = easeCenter(arcs[row], sideKey);
+                    return center && (
+                      <circle key={sideKey} cx={center.x} cy={center.y} r="1.1" strokeDasharray="1.5 1" fill="none" />
+                    );
+                  })}
                 </g>
               ))}
             </g>
@@ -505,7 +525,8 @@ export function App() {
           <div className="derived-values">
             <span>Radius {arcs[activeRow].radius.toFixed(1)}mm</span>
             <span>Center ({arcs[activeRow].centerX.toFixed(1)}, {arcs[activeRow].centerY.toFixed(1)})</span>
-            <span>Angle step {arcs[activeRow].angleStep.toFixed(2)}°</span>
+            <span>Ease r2 L {arcs[activeRow].left ? `${arcs[activeRow].left!.r2.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.r2.toFixed(1)}mm` : "—"}</span>
+            <span>Transition L {arcs[activeRow].left ? `${((arcs[activeRow].left!.thetaT * 180) / Math.PI).toFixed(1)}°` : "—"} / R {arcs[activeRow].right ? `${((arcs[activeRow].right!.thetaT * 180) / Math.PI).toFixed(1)}°` : "—"}</span>
           </div>
           <div className="section-label">Collision</div>
           <NumberInput label="Collision margin" value={collisionMargin} min={0} max={4} step={0.1} onChange={setCollisionMargin} />
