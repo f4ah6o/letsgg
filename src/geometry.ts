@@ -1,7 +1,7 @@
 import { UNIT } from "./layout";
 import type { ArcConfig, ArcParams, ArcRowId, CollisionKind, GrinParams, KeyOverrides, KeySpec, KeyState, RowId, TransformedKey } from "./types";
 
-const arcRows: ArcRowId[] = ["top", "home", "bottom", "thumb"];
+const arcRows: ArcRowId[] = ["num", "top", "home", "bottom", "thumb"];
 const arcRowSet = new Set<RowId>(arcRows);
 const stateOrder: KeyState[] = ["fixed", "semiFixed", "grin", "ignored"];
 
@@ -156,7 +156,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     };
   });
 
-  for (const row of ["top", "home", "bottom"] as const) {
+  for (const row of ["num", "top", "home", "bottom"] as const) {
     const grinKeys = result.filter(k =>
       k.effectiveState === "grin" && k.zone === "centerGrin" && k.row === row
     );

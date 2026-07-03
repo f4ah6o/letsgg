@@ -1,5 +1,5 @@
 export type KeyState = "fixed" | "semiFixed" | "grin" | "ignored";
-export type RowId = "top" | "home" | "bottom" | "thumb" | "edge";
+export type RowId = "num" | "top" | "home" | "bottom" | "thumb" | "edge";
 export type ZoneId = "leftOuter" | "centerGrin" | "rightOuter" | "thumb" | "arrowCluster";
 export type ToolMode = "select" | "paint" | "arc" | "nudge" | "mirror" | "collision" | "export";
 
@@ -36,7 +36,7 @@ export type ArcParams = {
   angleOffset: number;
 };
 
-export type ArcRowId = Extract<RowId, "top" | "home" | "bottom" | "thumb">;
+export type ArcRowId = Extract<RowId, "num" | "top" | "home" | "bottom" | "thumb">;
 
 export type ArcConfig = Record<ArcRowId, ArcParams>;
 
@@ -45,7 +45,7 @@ export type GrinParams = {
   angleOffset: Record<ArcRowId, number>;
 };
 
-export type PresetId = "vault35" | "niuniu34";
+export type PresetId = "vault35" | "grin65";
 
 export type TransformedKey = KeySpec & {
   originalX: number;

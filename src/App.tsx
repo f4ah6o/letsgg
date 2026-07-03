@@ -18,7 +18,7 @@ import { deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } 
 import { presets, UNIT } from "./layout";
 import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
 
-const presetOrder: PresetId[] = ["vault35", "niuniu34"];
+const presetOrder: PresetId[] = ["vault35", "grin65"];
 
 const stateLabels: Record<KeyState, string> = {
   fixed: "Fixed",
@@ -28,6 +28,7 @@ const stateLabels: Record<KeyState, string> = {
 };
 
 const rowLabels: Record<RowId, string> = {
+  num: "Number",
   top: "Alpha Top",
   home: "Home",
   bottom: "Bottom",
@@ -45,7 +46,7 @@ const tools: { id: ToolMode; label: string; icon: typeof MousePointer2 }[] = [
   { id: "export", label: "Export", icon: Download },
 ];
 
-const editableRows: ArcRowId[] = ["top", "home", "bottom", "thumb"];
+const editableRows: ArcRowId[] = ["num", "top", "home", "bottom", "thumb"];
 
 function setOverride(overrides: KeyOverrides, keyId: string, next: KeyOverrides[string]) {
   return {
@@ -249,9 +250,9 @@ export function App() {
       clone.prepend(styleEl);
       const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       rect.setAttribute("x", "-45");
-      rect.setAttribute("y", "-25");
-      rect.setAttribute("width", "300");
-      rect.setAttribute("height", "160");
+      rect.setAttribute("y", "-35");
+      rect.setAttribute("width", "340");
+      rect.setAttribute("height", "200");
       rect.setAttribute("fill", "#f8fafb");
       clone.prepend(rect);
       const serializer = new XMLSerializer();
@@ -262,11 +263,11 @@ export function App() {
       img.onload = async () => {
         const scale = 4;
         const canvas = document.createElement("canvas");
-        canvas.width = 300 * scale;
-        canvas.height = 160 * scale;
+        canvas.width = 340 * scale;
+        canvas.height = 200 * scale;
         const ctx = canvas.getContext("2d")!;
         ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0, 300, 160);
+        ctx.drawImage(img, 0, 0, 340, 200);
         URL.revokeObjectURL(url);
         canvas.toBlob(async (pngBlob) => {
           if (!pngBlob) return;
@@ -426,13 +427,13 @@ export function App() {
               </button>
             </div>
           </div>
-          <svg ref={svgRef} className="canvas" viewBox="-45 -25 300 160" aria-label="Keyboard layout editor">
+          <svg ref={svgRef} className="canvas" viewBox="-45 -35 340 200" aria-label="Keyboard layout editor">
             <defs>
               <pattern id="grid" width="9.525" height="9.525" patternUnits="userSpaceOnUse">
                 <path d="M 9.525 0 L 0 0 0 9.525" fill="none" stroke="#d9e0e6" strokeWidth="0.18" />
               </pattern>
             </defs>
-            <rect x="-45" y="-25" width="300" height="160" fill="url(#grid)" />
+            <rect x="-45" y="-35" width="340" height="200" fill="url(#grid)" />
             <g className="ghost-layer">
               {transformed.map((key) => <GhostKey key={key.id} keySpec={key} />)}
             </g>
