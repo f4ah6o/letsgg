@@ -63,4 +63,4 @@ export type TransformedKey = KeySpec & {
   effectiveState: KeyState;
 };
 
-export type CollisionKind = "hard" | "soft";
+export type CollisionKind = "hard" | "soft" | "footprint";

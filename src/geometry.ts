@@ -60,14 +60,30 @@ function solveRadiusForDip(dip: number, edgeIndex: number): number {
   return (lo + hi) / 2;
 }
 
+export type RowScales = Record<ArcRowId, number>;
+export type RowOffsets = Record<ArcRowId, number>;
+
+const unitScales: RowScales = { top: 1, home: 1, bottom: 1, thumb: 1 };
+const zeroOffsets: RowOffsets = { top: 0, home: 0, bottom: 0, thumb: 0 };
+
 /**
  * Solves each row's circle for the one shared `dip`, so every row's outermost
  * grin key lands back on its own grid row — level with the flat outer keys,
  * the way the original Grin nests Q/W, TAB/S and SHIFT/X. Rows sag by the
  * same dip at center, which keeps them visually parallel even though the
  * radii differ per row span.
+ *
+ * `pitchScale` widens a row's arc pitch beyond UNIT (spreading keys apart
+ * along the curve) and `yOffset` pushes a whole row downward — both are the
+ * solver's knobs for buying clearance when a deep dip would make keys collide.
  */
-export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides): ArcConfig {
+export function deriveArcs(
+  keys: KeySpec[],
+  grin: GrinParams,
+  overrides: KeyOverrides,
+  pitchScale: RowScales = unitScales,
+  yOffset: RowOffsets = zeroOffsets,
+): ArcConfig {
   const rowInfo = getRowGrinInfo(keys, overrides);
   const arcs = {} as ArcConfig;
   for (const row of arcRows) {
@@ -76,12 +92,13 @@ export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOver
       arcs[row] = { radius: 100000, centerX: 0, centerY: -100000, angleStep: 0.01, angleOffset: grin.angleOffset[row] };
       continue;
     }
-    const radius = solveRadiusForDip(grin.dip, info.maxHalf);
-    const angleStep = (UNIT / radius) * (180 / Math.PI);
+    const pitch = UNIT * pitchScale[row];
+    const radius = solveRadiusForDip(grin.dip, info.maxHalf * pitchScale[row]);
+    const angleStep = (pitch / radius) * (180 / Math.PI);
     arcs[row] = {
       radius,
       centerX: info.rowCenterX,
-      centerY: info.rowStandardY + grin.dip - radius,
+      centerY: info.rowStandardY + yOffset[row] + grin.dip - radius,
       angleStep,
       angleOffset: grin.angleOffset[row],
     };
@@ -103,7 +120,12 @@ export function cycleState(state: KeyState): KeyState {
   return stateOrder[(stateOrder.indexOf(state) + 1) % stateOrder.length];
 }
 
-export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOverrides): TransformedKey[] {
+export function transformKeys(
+  keys: KeySpec[],
+  arcs: ArcConfig,
+  overrides: KeyOverrides,
+  yOffset: RowOffsets = zeroOffsets,
+): TransformedKey[] {
   const rowInfo = getRowGrinInfo(keys, overrides);
   const rowCenters = new Map<RowId, number>();
   for (const [row, info] of rowInfo) {
@@ -118,10 +140,11 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     const rotationFollowsTangent = override.rotationFollowsTangent ?? true;
     const width = key.w * UNIT;
     const height = key.h * UNIT;
+    const rowOffset = arcRowSet.has(key.row) ? yOffset[key.row as ArcRowId] : 0;
     const originalCenterX = key.x + width / 2;
     const originalCenterY = key.y + height / 2;
     let transformedX = originalCenterX;
-    let transformedY = originalCenterY;
+    let transformedY = originalCenterY + rowOffset;
     let transformedRotation = key.rotation;
 
     if (isArcGrinKey(key, effectiveState)) {
@@ -183,7 +206,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     for (const k of leftOuters) {
       const w = k.w * UNIT;
       k.transformedX = curX - w / 2 + k.nudgeX;
-      k.transformedY = k.originalY + k.nudgeY;
+      k.transformedY = k.originalY + yOffset[row] + k.nudgeY;
       k.transformedRotation = 0;
       curX -= w;
     }
@@ -196,7 +219,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     for (const k of rightOuters) {
       const w = k.w * UNIT;
       k.transformedX = curX + w / 2 + k.nudgeX;
-      k.transformedY = k.originalY + k.nudgeY;
+      k.transformedY = k.originalY + yOffset[row] + k.nudgeY;
       k.transformedRotation = 0;
       curX += w;
     }
@@ -206,8 +229,8 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
 }
 
 export function rectCorners(key: TransformedKey, kind: CollisionKind = "soft", padding = 0) {
-  const width = (kind === "hard" ? key.hardWidth : key.visualWidth) + padding * 2;
-  const height = (kind === "hard" ? key.hardHeight : key.visualHeight) + padding * 2;
+  const width = (kind === "hard" ? key.hardWidth : kind === "footprint" ? key.w * UNIT : key.visualWidth) + padding * 2;
+  const height = (kind === "hard" ? key.hardHeight : kind === "footprint" ? key.h * UNIT : key.visualHeight) + padding * 2;
   const hw = width / 2;
   const hh = height / 2;
   const rad = (key.transformedRotation * Math.PI) / 180;
@@ -261,4 +284,74 @@ export function detectCollisions(keys: TransformedKey[], kind: CollisionKind, ma
     }
   }
   return collisions;
+}
+
+export type SolvedLayout = {
+  arcs: ArcConfig;
+  transformed: TransformedKey[];
+  pitchScale: RowScales;
+  yOffset: RowOffsets;
+};
+
+const rowOrder: Record<string, number> = { top: 0, home: 1, bottom: 2, thumb: 3 };
+
+function footprintCollisionPairs(keys: TransformedKey[]): [TransformedKey, TransformedKey][] {
+  const pairs: [TransformedKey, TransformedKey][] = [];
+  const visibleKeys = keys.filter((key) => key.effectiveState !== "ignored");
+  // Shrink footprints a hair so exactly-touching snapped keys don't flag on float noise.
+  const padding = -0.01;
+  for (let i = 0; i < visibleKeys.length; i += 1) {
+    for (let j = i + 1; j < visibleKeys.length; j += 1) {
+      if (overlaps(rectCorners(visibleKeys[i], "footprint", padding), rectCorners(visibleKeys[j], "footprint", padding))) {
+        pairs.push([visibleKeys[i], visibleKeys[j]]);
+      }
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Bends as deep as `grin.dip` asks while guaranteeing that no two key
+ * footprints (full w×h) overlap. Gaps are allowed to grow instead: same-row
+ * collisions widen that row's arc pitch, cross-row collisions push the lower
+ * row (and everything below it) further down. Iterates until clean.
+ */
+export function solveGrinLayout(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides): SolvedLayout {
+  const pitchScale: RowScales = { top: 1, home: 1, bottom: 1, thumb: 1 };
+  const yOffset: RowOffsets = { top: 0, home: 0, bottom: 0, thumb: 0 };
+
+  let arcs = deriveArcs(keys, grin, overrides, pitchScale, yOffset);
+  let transformed = transformKeys(keys, arcs, overrides, yOffset);
+
+  for (let iter = 0; iter < 80; iter += 1) {
+    const pairs = footprintCollisionPairs(transformed);
+    if (pairs.length === 0) break;
+
+    const pitchBumped = new Set<ArcRowId>();
+    const offsetBumped = new Set<ArcRowId>();
+    for (const [a, b] of pairs) {
+      if (!arcRowSet.has(a.row) || !arcRowSet.has(b.row)) continue;
+      if (a.row === b.row) {
+        const row = a.row as ArcRowId;
+        if (!pitchBumped.has(row)) {
+          pitchScale[row] += 0.02;
+          pitchBumped.add(row);
+        }
+      } else {
+        const lower = (rowOrder[a.row] > rowOrder[b.row] ? a.row : b.row) as ArcRowId;
+        if (!offsetBumped.has(lower)) {
+          for (const row of arcRows) {
+            if (rowOrder[row] >= rowOrder[lower]) yOffset[row] += 0.5;
+          }
+          offsetBumped.add(lower);
+        }
+      }
+    }
+    if (pitchBumped.size === 0 && offsetBumped.size === 0) break;
+
+    arcs = deriveArcs(keys, grin, overrides, pitchScale, yOffset);
+    transformed = transformKeys(keys, arcs, overrides, yOffset);
+  }
+
+  return { arcs, transformed, pitchScale, yOffset };
 }

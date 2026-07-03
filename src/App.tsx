@@ -14,7 +14,7 @@ import {
   Settings2,
   TriangleAlert,
 } from "lucide-react";
-import { deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
+import { detectCollisions, cycleState, rectCorners, solveGrinLayout } from "./geometry";
 import { presets, UNIT } from "./layout";
 import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
 
@@ -175,8 +175,8 @@ export function App() {
   const [collisionMargin, setCollisionMargin] = useState(0);
   const [showCollisions, setShowCollisions] = useState(false);
   const keys = presets[presetId].keys;
-  const arcs = useMemo(() => deriveArcs(keys, grin, overrides), [keys, grin, overrides]);
-  const transformed = useMemo(() => transformKeys(keys, arcs, overrides), [keys, arcs, overrides]);
+  const solved = useMemo(() => solveGrinLayout(keys, grin, overrides), [keys, grin, overrides]);
+  const { arcs, transformed, pitchScale, yOffset } = solved;
   const selected = transformed.find((key) => key.id === selectedId) ?? transformed[0];
   const hardCollisions = useMemo(
     () => detectCollisions(transformed, "hard", collisionMargin),
@@ -299,6 +299,7 @@ export function App() {
       preset: presetId,
       grin,
       arcs,
+      autoSpread: { pitchScale, yOffset },
       collisionMargin,
       keys: transformed.map((key) => ({
         id: key.id,
@@ -505,6 +506,8 @@ export function App() {
             <span>Radius {arcs[activeRow].radius.toFixed(1)}mm</span>
             <span>Center ({arcs[activeRow].centerX.toFixed(1)}, {arcs[activeRow].centerY.toFixed(1)})</span>
             <span>Angle step {arcs[activeRow].angleStep.toFixed(2)}°</span>
+            <span>Pitch spread ×{pitchScale[activeRow].toFixed(2)}</span>
+            <span>Row push-down +{yOffset[activeRow].toFixed(1)}mm</span>
           </div>
           <div className="section-label">Collision</div>
           <NumberInput label="Collision margin" value={collisionMargin} min={0} max={4} step={0.1} onChange={setCollisionMargin} />

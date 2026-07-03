@@ -158,7 +158,7 @@ const niuniu34Keys: KeySpec[] = [
 ];
 
 const defaultGrinParams = (): GrinParams => ({
-  dip: 10,
+  dip: 14,
   angleOffset: { top: 0, home: 0, bottom: 0, thumb: 0 },
 });
 
