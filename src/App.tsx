@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Brush,
   Check,
   ClipboardCopy,
   Download,
+  Film,
   FlipHorizontal2,
   LocateFixed,
   MousePointer2,
@@ -14,6 +16,7 @@ import {
   Settings2,
   TriangleAlert,
 } from "lucide-react";
+import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { compositePosition, deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
 import { presets, UNIT } from "./layout";
 import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
@@ -181,6 +184,8 @@ function NumberInput({
 export function App() {
   const svgRef = useRef<SVGSVGElement>(null);
   const [copyStatus, setCopyStatus] = useState<"" | "ok" | "fail">("");
+  const [gifStatus, setGifStatus] = useState<"" | "copied" | "saved" | "fail">("");
+  const [recording, setRecording] = useState(false);
   const [mode, setMode] = useState<ToolMode>("select");
   const [selectedId, setSelectedId] = useState("F");
   const [activeRow, setActiveRow] = useState<ArcRowId>("home");
@@ -244,58 +249,132 @@ export function App() {
     setOverrides((current) => setOverride(current, selected.id, patch));
   }
 
-  const copyToClipboard = useCallback(async () => {
+  const snapshotCanvas = useCallback((scale: number): Promise<HTMLCanvasElement> => {
     const svg = svgRef.current;
-    if (!svg) return;
+    if (!svg) return Promise.reject(new Error("no canvas"));
+    return new Promise((resolve, reject) => {
+      try {
+        const clone = svg.cloneNode(true) as SVGSVGElement;
+        clone.querySelectorAll(".ghost-layer, .arc-guides, .collision-polygons, .is-selected rect").forEach((el) => {
+          if (el.classList.contains("is-selected")) {
+            (el as SVGElement).style.strokeWidth = "1.15";
+            (el as SVGElement).style.stroke = "";
+          } else {
+            el.remove();
+          }
+        });
+        const styles = document.querySelectorAll("style, link[rel='stylesheet']");
+        const cssText = Array.from(styles).map((s) => s instanceof HTMLStyleElement ? s.textContent : "").join("\n");
+        const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+        styleEl.textContent = cssText;
+        clone.prepend(styleEl);
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", "-45");
+        rect.setAttribute("y", "-35");
+        rect.setAttribute("width", "340");
+        rect.setAttribute("height", "200");
+        rect.setAttribute("fill", "#f8fafb");
+        clone.prepend(rect);
+        const serializer = new XMLSerializer();
+        const svgStr = serializer.serializeToString(clone);
+        const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 340 * scale;
+          canvas.height = 200 * scale;
+          const ctx = canvas.getContext("2d")!;
+          ctx.scale(scale, scale);
+          ctx.drawImage(img, 0, 0, 340, 200);
+          URL.revokeObjectURL(url);
+          resolve(canvas);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("failed to rasterize canvas"));
+        };
+        img.src = url;
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }, []);
+
+  const copyToClipboard = useCallback(async () => {
     try {
-      const clone = svg.cloneNode(true) as SVGSVGElement;
-      clone.querySelectorAll(".ghost-layer, .arc-guides, .collision-polygons, .is-selected rect").forEach((el) => {
-        if (el.classList.contains("is-selected")) {
-          (el as SVGElement).style.strokeWidth = "1.15";
-          (el as SVGElement).style.stroke = "";
-        } else {
-          el.remove();
-        }
-      });
-      const styles = document.querySelectorAll("style, link[rel='stylesheet']");
-      const cssText = Array.from(styles).map((s) => s instanceof HTMLStyleElement ? s.textContent : "").join("\n");
-      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
-      styleEl.textContent = cssText;
-      clone.prepend(styleEl);
-      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      rect.setAttribute("x", "-45");
-      rect.setAttribute("y", "-35");
-      rect.setAttribute("width", "340");
-      rect.setAttribute("height", "200");
-      rect.setAttribute("fill", "#f8fafb");
-      clone.prepend(rect);
-      const serializer = new XMLSerializer();
-      const svgStr = serializer.serializeToString(clone);
-      const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = async () => {
-        const scale = 4;
-        const canvas = document.createElement("canvas");
-        canvas.width = 340 * scale;
-        canvas.height = 200 * scale;
-        const ctx = canvas.getContext("2d")!;
-        ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0, 340, 200);
-        URL.revokeObjectURL(url);
-        canvas.toBlob(async (pngBlob) => {
-          if (!pngBlob) return;
-          await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
-          setCopyStatus("ok");
-          setTimeout(() => setCopyStatus(""), 1500);
-        }, "image/png");
-      };
-      img.src = url;
+      const canvas = await snapshotCanvas(4);
+      canvas.toBlob(async (pngBlob) => {
+        if (!pngBlob) return;
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+        setCopyStatus("ok");
+        setTimeout(() => setCopyStatus(""), 1500);
+      }, "image/png");
     } catch {
       setCopyStatus("fail");
       setTimeout(() => setCopyStatus(""), 1500);
     }
-  }, []);
+  }, [snapshotCanvas]);
+
+  const recordGif = useCallback(async () => {
+    if (recording) return;
+    setRecording(true);
+    setGifStatus("");
+    const startDip = grin.dip;
+    try {
+      const targetDip = Math.max(startDip, 10);
+      const steps = 12;
+      const up = Array.from({ length: steps + 1 }, (_, i) => (targetDip * i) / steps);
+      const down = [...up].reverse().slice(1, -1);
+      const sequence = [...up, ...down];
+
+      const encoder = GIFEncoder();
+      const width = 340 * 2;
+      const height = 200 * 2;
+
+      for (const dipValue of sequence) {
+        flushSync(() => setGrin((current) => ({ ...current, dip: dipValue })));
+        // eslint-disable-next-line no-await-in-loop
+        const canvas = await snapshotCanvas(2);
+        const ctx = canvas.getContext("2d")!;
+        const { data } = ctx.getImageData(0, 0, width, height);
+        const palette = quantize(data, 256);
+        const index = applyPalette(data, palette);
+        encoder.writeFrame(index, width, height, { palette, delay: 90 });
+      }
+      encoder.finish();
+      const gifBytes = encoder.bytes();
+      const gifBlob = new Blob([new Uint8Array(gifBytes)], { type: "image/gif" });
+
+      let copied = false;
+      const ClipboardItemCtor = (window as unknown as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
+      if (ClipboardItemCtor && ClipboardItemCtor.supports?.("image/gif")) {
+        try {
+          await navigator.clipboard.write([new ClipboardItemCtor({ "image/gif": gifBlob })]);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+
+      if (!copied) {
+        const url = URL.createObjectURL(gifBlob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "grin-dip-sweep.gif";
+        link.click();
+        URL.revokeObjectURL(url);
+      }
+
+      setGifStatus(copied ? "copied" : "saved");
+    } catch {
+      setGifStatus("fail");
+    } finally {
+      setGrin((current) => ({ ...current, dip: startDip }));
+      setRecording(false);
+      setTimeout(() => setGifStatus(""), 1500);
+    }
+  }, [grin.dip, recording, snapshotCanvas]);
 
   function handleKeyClick(key: TransformedKey) {
     setSelectedId(key.id);
@@ -433,6 +512,18 @@ export function App() {
             <div className="header-actions">
               <button onClick={copyToClipboard}>
                 <ClipboardCopy size={14} /> {copyStatus === "ok" ? "Copied!" : copyStatus === "fail" ? "Failed" : "Copy"}
+              </button>
+              <button onClick={recordGif} disabled={recording}>
+                <Film size={14} />
+                {recording
+                  ? "Recording…"
+                  : gifStatus === "copied"
+                    ? "GIF copied!"
+                    : gifStatus === "saved"
+                      ? "GIF saved!"
+                      : gifStatus === "fail"
+                        ? "Failed"
+                        : "GIF"}
               </button>
               <button onClick={() => setOverrides({})}><RotateCcw size={14} /> Reset keys</button>
               <button onClick={() => setShowCollisions((value) => !value)}>
