@@ -76,10 +76,10 @@ function easeCenter(arc: ArcConfig[ArcRowId], sideKey: "left" | "right") {
   const side = arc[sideKey];
   if (!side) return null;
   const sign = sideKey === "right" ? 1 : -1;
-  const reach = arc.radius + side.r2;
+  const reach = side.radius + side.r2;
   return {
     x: arc.centerX + sign * reach * Math.sin(side.thetaT),
-    y: arc.centerY + reach * Math.cos(side.thetaT),
+    y: side.centerY + reach * Math.cos(side.thetaT),
   };
 }
 
@@ -455,7 +455,7 @@ export function App() {
               {editableRows.map((row) => (
                 <g key={row} className={`arc-guide arc-${row}`}>
                   <path d={arcPath(row, arcs)} />
-                  <circle cx={arcs[row].centerX} cy={arcs[row].centerY} r="1.4" />
+                  <circle cx={arcs[row].centerX} cy={arcs[row].apexY} r="1.4" />
                   {(["left", "right"] as const).map((sideKey) => {
                     const center = easeCenter(arcs[row], sideKey);
                     return center && (
@@ -523,8 +523,8 @@ export function App() {
           <NumberInput label="Angle offset" value={grin.angleOffset[activeRow]} min={-10} max={10} step={0.1} onChange={(value) => updateAngleOffset(activeRow, value)} />
           <div className="section-label">Derived (read-only)</div>
           <div className="derived-values">
-            <span>Radius {arcs[activeRow].radius.toFixed(1)}mm</span>
-            <span>Center ({arcs[activeRow].centerX.toFixed(1)}, {arcs[activeRow].centerY.toFixed(1)})</span>
+            <span>Center X {arcs[activeRow].centerX.toFixed(1)}mm</span>
+            <span>Radius L {arcs[activeRow].left ? `${arcs[activeRow].left!.radius.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.radius.toFixed(1)}mm` : "—"}</span>
             <span>Ease r2 L {arcs[activeRow].left ? `${arcs[activeRow].left!.r2.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.r2.toFixed(1)}mm` : "—"}</span>
             <span>Transition L {arcs[activeRow].left ? `${((arcs[activeRow].left!.thetaT * 180) / Math.PI).toFixed(1)}°` : "—"} / R {arcs[activeRow].right ? `${((arcs[activeRow].right!.thetaT * 180) / Math.PI).toFixed(1)}°` : "—"}</span>
           </div>

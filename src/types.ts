@@ -29,6 +29,8 @@ export type KeyOverrides = Record<string, {
 }>;
 
 export type SideArc = {
+  radius: number;
+  centerY: number;
   spanArcLen: number;
   transitionArcLen: number;
   thetaT: number;
@@ -36,10 +38,8 @@ export type SideArc = {
 };
 
 export type ArcParams = {
-  radius: number;
   centerX: number;
-  centerY: number;
-  angleStep: number;
+  apexY: number;
   angleOffset: number;
   left: SideArc | null;
   right: SideArc | null;

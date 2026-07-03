@@ -52,10 +52,10 @@ function getRowGrinInfo(keys: KeySpec[], overrides: KeyOverrides): Map<RowId, Ro
 }
 
 /**
- * Vertical rise from the curve's deepest center point out to arc length
- * `span`, when the last EDGE_EASE_ARC of that span rides the easing arc.
- * Main arc contributes R(1−cos θt); the easing arc, whose radius is fixed
- * by requiring the tangent to hit 0° exactly at the end, adds r2(1−cos θt).
+ * Vertical rise from the curve's deepest (apex) point out to arc length
+ * `span`, when the last `easeArc` of that span rides the easing arc. Main
+ * arc contributes R(1−cos θt); the easing arc, whose radius is fixed by
+ * requiring the tangent to hit 0° exactly at the end, adds r2(1−cos θt).
  */
 function compositeRise(radius: number, span: number, easeArc: number): number {
   const sT = span - easeArc;
@@ -66,10 +66,11 @@ function compositeRise(radius: number, span: number, easeArc: number): number {
 }
 
 /**
- * Solves the main-arc radius R so the composite curve (main arc + easing
- * arc) rises by exactly `dip` over `span` — i.e. the outermost grin key
- * lands back on its grid row while the row center sags by `dip`.
- * compositeRise is monotonically decreasing in R, so bisection is safe.
+ * Solves one side's main-arc radius R so the composite curve (main arc +
+ * easing arc) rises by exactly `dip` over `span` — i.e. this side's
+ * outermost grin key lands back on its grid row while the row's apex sags
+ * by `dip`. compositeRise is monotonically decreasing in R, so bisection
+ * is safe.
  */
 function solveRadiusForDip(dip: number, span: number, easeArc: number): number {
   if (dip <= 0.01 || span <= 0) return 100000;
@@ -83,14 +84,36 @@ function solveRadiusForDip(dip: number, span: number, easeArc: number): number {
   return (lo + hi) / 2;
 }
 
+/** Builds one side's arc (or null for a degenerate/too-short span), solving
+ * that side's OWN main-arc radius independently — a four-center oval-style
+ * spline where the two halves meet at the shared apex with matching
+ * position and tangent (0°) but their own curvature. This is what lets
+ * BOTH the near and far outermost grin keys land exactly on their grid
+ * rows, instead of only the farther one. */
+function makeSide(span: number, dip: number, apexY: number): SideArc | null {
+  if (span < UNIT) return null;
+  const easeArc = span <= EDGE_EASE_ARC ? span / 2 : EDGE_EASE_ARC;
+  const radius = solveRadiusForDip(dip, span, easeArc);
+  const sT = span - easeArc;
+  const thetaT = sT / radius;
+  return {
+    radius,
+    centerY: apexY - radius,
+    spanArcLen: span,
+    transitionArcLen: sT,
+    thetaT,
+    r2: easeArc / thetaT,
+  };
+}
+
 /**
  * Derives each row's composite curve. All rows share one center X anchored
  * to the top row's grin-block center, so the arc axis is a single vertical
- * line. The main arc (center above, keys concave-up) carries the middle of
- * the row at a fixed arc-length pitch; each side hands off to a
- * tangent-continuous easing arc (center below the keys) over the outermost
- * EDGE_EASE_ARC, bringing the outermost grin key back to horizontal — the
- * "adjusted" ends the original Grin's author describes.
+ * line. Each side of a row is its own tangent-continuous main-arc +
+ * easing-arc spline (see makeSide) meeting at the shared apex, so both the
+ * near and far outermost grin keys land flat on their grid row — the
+ * "adjusted where the circles meet" ends the original Grin's author
+ * describes, now solved exactly on both sides instead of only the farther.
  */
 export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides): ArcConfig {
   const rowInfo = getRowGrinInfo(keys, overrides);
@@ -100,37 +123,24 @@ export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOver
     const info = rowInfo.get(row);
     if (!info || grin.dip <= 0.01) {
       arcs[row] = {
-        radius: 100000,
         centerX: sharedCenterX,
-        centerY: (info?.rowStandardY ?? 0) + grin.dip - 100000,
-        angleStep: (UNIT / 100000) * (180 / Math.PI),
+        apexY: info?.rowStandardY ?? 0,
         angleOffset: grin.angleOffset[row],
         left: null,
         right: null,
       };
       continue;
     }
+    const apexY = info.rowStandardY + grin.dip;
     const leftSpan = Math.max(0, sharedCenterX - info.minCenterX);
     const rightSpan = Math.max(0, info.maxCenterX - sharedCenterX);
-    const farSpan = Math.max(leftSpan, rightSpan);
-    const radius = solveRadiusForDip(grin.dip, farSpan, EDGE_EASE_ARC);
-    const angleStep = (UNIT / radius) * (180 / Math.PI);
-
-    const makeSide = (span: number): SideArc | null => {
-      const sT = span - EDGE_EASE_ARC;
-      if (sT <= 0) return null;
-      const thetaT = sT / radius;
-      return { spanArcLen: span, transitionArcLen: sT, thetaT, r2: EDGE_EASE_ARC / thetaT };
-    };
 
     arcs[row] = {
-      radius,
       centerX: sharedCenterX,
-      centerY: info.rowStandardY + grin.dip - radius,
-      angleStep,
+      apexY,
       angleOffset: grin.angleOffset[row],
-      left: makeSide(leftSpan),
-      right: makeSide(rightSpan),
+      left: makeSide(leftSpan, grin.dip, apexY),
+      right: makeSide(rightSpan, grin.dip, apexY),
     };
   }
   return arcs;
@@ -138,30 +148,34 @@ export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOver
 
 /**
  * Maps a signed arc length (measured along the composite curve from the
- * row's deepest center point; positive = rightward) to position and tangent.
- * Inside the transition the point rides the main arc; beyond it, the easing
+ * row's apex; positive = rightward) to position and tangent. Inside the
+ * transition the point rides that side's main arc; beyond it, the easing
  * arc whose center sits below the key line takes over, unwinding the
- * tangent back to 0° at the row's outermost grin key.
+ * tangent back to 0° at that side's outermost grin key.
  */
 export function compositePosition(arc: ArcParams, sSigned: number): { x: number; y: number; tangentDeg: number } {
   const sign = sSigned >= 0 ? 1 : -1;
   const a = Math.abs(sSigned);
   const side = sign > 0 ? arc.right : arc.left;
 
-  if (!side || a <= side.transitionArcLen) {
-    const phi = a / arc.radius;
+  if (!side) {
+    return { x: arc.centerX + sSigned, y: arc.apexY, tangentDeg: 0 };
+  }
+
+  if (a <= side.transitionArcLen) {
+    const phi = a / side.radius;
     return {
-      x: arc.centerX + sign * Math.sin(phi) * arc.radius,
-      y: arc.centerY + Math.cos(phi) * arc.radius,
+      x: arc.centerX + sign * Math.sin(phi) * side.radius,
+      y: side.centerY + Math.cos(phi) * side.radius,
       tangentDeg: -sign * ((phi * 180) / Math.PI),
     };
   }
 
   const theta = side.thetaT - (a - side.transitionArcLen) / side.r2;
-  const reach = arc.radius + side.r2;
+  const reach = side.radius + side.r2;
   return {
     x: arc.centerX + sign * (reach * Math.sin(side.thetaT) - side.r2 * Math.sin(theta)),
-    y: arc.centerY + reach * Math.cos(side.thetaT) - side.r2 * Math.cos(theta),
+    y: side.centerY + reach * Math.cos(side.thetaT) - side.r2 * Math.cos(theta),
     tangentDeg: -sign * ((theta * 180) / Math.PI),
   };
 }
@@ -187,8 +201,10 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
 
     if (isArcGrinKey(key, effectiveState)) {
       const arc = arcs[key.row as keyof ArcConfig];
-      const offsetArc = (arc.angleOffset * Math.PI / 180) * arc.radius;
-      const pos = compositePosition(arc, originalCenterX - arc.centerX + offsetArc);
+      const rawS = originalCenterX - arc.centerX;
+      const side = rawS >= 0 ? arc.right : arc.left;
+      const offsetArc = side ? ((arc.angleOffset * Math.PI) / 180) * side.radius : 0;
+      const pos = compositePosition(arc, rawS + offsetArc);
       transformedX = pos.x;
       transformedY = pos.y;
       transformedRotation = rotationFollowsTangent ? pos.tangentDeg : key.rotation;
