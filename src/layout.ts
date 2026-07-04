@@ -185,7 +185,7 @@ const grin65Keys: KeySpec[] = [
 
 const defaultGrinParams = (): GrinParams => ({
   dip: 14,
-  angleOffset: { num: 0, top: 0, home: 0, bottom: 0, thumb: 0 },
+  centerXOffset: { num: 0, top: 0, home: 0, bottom: 0, thumb: 0 },
 });
 
 export const presets: Record<PresetId, { label: string; keys: KeySpec[]; grin: GrinParams }> = {
@@ -197,6 +197,11 @@ export const presets: Record<PresetId, { label: string; keys: KeySpec[]; grin: G
   grin65: {
     label: "Grin 65%",
     keys: grin65Keys,
-    grin: defaultGrinParams(),
+    // The thumb row's own grin block sits ~26mm left of the top row's
+    // shared arc axis (fewer/narrower thumb keys than the alpha rows), so
+    // without this offset the row's far side gets an absurdly short span
+    // and a violently over-curved arc. Re-centering the axis on the thumb
+    // block's own middle restores a sane, symmetric curve.
+    grin: { ...defaultGrinParams(), centerXOffset: { num: 0, top: 0, home: 0, bottom: 0, thumb: -26 } },
   },
 };

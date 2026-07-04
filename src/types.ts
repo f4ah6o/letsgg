@@ -40,7 +40,6 @@ export type SideArc = {
 export type ArcParams = {
   centerX: number;
   apexY: number;
-  angleOffset: number;
   left: SideArc | null;
   right: SideArc | null;
 };
@@ -51,7 +50,7 @@ export type ArcConfig = Record<ArcRowId, ArcParams>;
 
 export type GrinParams = {
   dip: number;
-  angleOffset: Record<ArcRowId, number>;
+  centerXOffset: Record<ArcRowId, number>;
 };
 
 export type PresetId = "vault35" | "grin65";

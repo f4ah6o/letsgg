@@ -17,7 +17,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
-import { compositePosition, deriveArcs, detectCollisions, cycleState, rectCorners, transformKeys } from "./geometry";
+import { compositePosition, deriveArcs, detectCollisionPairs, detectCollisions, cycleState, maxSafeDip, rectCorners, transformKeys } from "./geometry";
 import { presets, UNIT } from "./layout";
 import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
 
@@ -194,18 +194,29 @@ export function App() {
   const [overrides, setOverrides] = useState<KeyOverrides>({});
   const [collisionMargin, setCollisionMargin] = useState(0);
   const [showCollisions, setShowCollisions] = useState(false);
+  const [safeDipMode, setSafeDipMode] = useState(false);
   const keys = presets[presetId].keys;
   const arcs = useMemo(() => deriveArcs(keys, grin, overrides), [keys, grin, overrides]);
   const transformed = useMemo(() => transformKeys(keys, arcs, overrides), [keys, arcs, overrides]);
   const selected = transformed.find((key) => key.id === selectedId) ?? transformed[0];
-  const hardCollisions = useMemo(
-    () => detectCollisions(transformed, "hard", collisionMargin),
+  const hardPairs = useMemo(
+    () => detectCollisionPairs(transformed, "hard", collisionMargin),
     [collisionMargin, transformed],
+  );
+  const hardCollisions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [a, b] of hardPairs) { ids.add(a.id); ids.add(b.id); }
+    return ids;
+  }, [hardPairs]);
+  const crossRowHardCount = useMemo(
+    () => hardPairs.filter(([a, b]) => a.row !== b.row).length,
+    [hardPairs],
   );
   const softCollisions = useMemo(
     () => detectCollisions(transformed, "soft", collisionMargin),
     [collisionMargin, transformed],
   );
+  const maxDip = useMemo(() => maxSafeDip(keys, grin, overrides), [keys, grin, overrides]);
 
   const counts = useMemo(() => {
     return transformed.reduce<Record<KeyState, number>>((acc, key) => {
@@ -222,20 +233,29 @@ export function App() {
       .slice(0, 8)
       .map((id) => transformed.find((key) => key.id === id)?.label || id)
       .join(", ");
+    const crossRowNote = crossRowHardCount > 0 ? ` (cross-row ${crossRowHardCount})` : "";
     if (hardCollisions.size > 0) {
-      return `${hardCollisions.size} hard overlaps: ${hardLabels}`;
+      return `${hardCollisions.size} hard overlaps${crossRowNote}: ${hardLabels}`;
     }
     return softCollisions.size > 0
       ? `0 hard overlaps / ${softCollisions.size} soft warnings: ${softLabels}`
       : "0 hard overlaps / 0 soft warnings";
-  }, [hardCollisions, softCollisions, transformed]);
+  }, [hardCollisions, softCollisions, crossRowHardCount, transformed]);
 
   function updateDip(value: number) {
-    setGrin((current) => ({ ...current, dip: value }));
+    const clamped = safeDipMode ? Math.min(value, maxDip) : value;
+    setGrin((current) => ({ ...current, dip: clamped }));
   }
 
-  function updateAngleOffset(row: typeof activeRow, value: number) {
-    setGrin((current) => ({ ...current, angleOffset: { ...current.angleOffset, [row]: value } }));
+  function toggleSafeDipMode(enabled: boolean) {
+    setSafeDipMode(enabled);
+    if (enabled) {
+      setGrin((current) => ({ ...current, dip: Math.min(current.dip, maxDip) }));
+    }
+  }
+
+  function updateCenterXOffset(row: typeof activeRow, value: number) {
+    setGrin((current) => ({ ...current, centerXOffset: { ...current.centerXOffset, [row]: value } }));
   }
 
   function selectPreset(id: PresetId) {
@@ -610,9 +630,18 @@ export function App() {
             ))}
           </div>
           <NumberInput label="Dip (center sink, mm)" value={grin.dip} min={0} max={25} step={0.5} onChange={updateDip} />
-          <NumberInput label="Angle offset" value={grin.angleOffset[activeRow]} min={-10} max={10} step={0.1} onChange={(value) => updateAngleOffset(activeRow, value)} />
+          <label className="toggle-row">
+            <span>Safe dip (clamp to 0 hard overlaps)</span>
+            <input
+              type="checkbox"
+              checked={safeDipMode}
+              onChange={(event) => toggleSafeDipMode(event.target.checked)}
+            />
+          </label>
+          <NumberInput label="Center X offset" value={grin.centerXOffset[activeRow]} min={-40} max={40} step={0.5} onChange={(value) => updateCenterXOffset(activeRow, value)} />
           <div className="section-label">Derived (read-only)</div>
           <div className="derived-values">
+            <span>Max safe dip {maxDip.toFixed(1)}mm</span>
             <span>Center X {arcs[activeRow].centerX.toFixed(1)}mm</span>
             <span>Radius L {arcs[activeRow].left ? `${arcs[activeRow].left!.radius.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.radius.toFixed(1)}mm` : "—"}</span>
             <span>Ease r2 L {arcs[activeRow].left ? `${arcs[activeRow].left!.r2.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.r2.toFixed(1)}mm` : "—"}</span>

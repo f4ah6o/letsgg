@@ -121,24 +121,23 @@ export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOver
   const arcs = {} as ArcConfig;
   for (const row of arcRows) {
     const info = rowInfo.get(row);
+    const centerX = sharedCenterX + (grin.centerXOffset[row] ?? 0);
     if (!info || grin.dip <= 0.01) {
       arcs[row] = {
-        centerX: sharedCenterX,
+        centerX,
         apexY: info?.rowStandardY ?? 0,
-        angleOffset: grin.angleOffset[row],
         left: null,
         right: null,
       };
       continue;
     }
     const apexY = info.rowStandardY + grin.dip;
-    const leftSpan = Math.max(0, sharedCenterX - info.minCenterX);
-    const rightSpan = Math.max(0, info.maxCenterX - sharedCenterX);
+    const leftSpan = Math.max(0, centerX - info.minCenterX);
+    const rightSpan = Math.max(0, info.maxCenterX - centerX);
 
     arcs[row] = {
-      centerX: sharedCenterX,
+      centerX,
       apexY,
-      angleOffset: grin.angleOffset[row],
       left: makeSide(leftSpan, grin.dip, apexY),
       right: makeSide(rightSpan, grin.dip, apexY),
     };
@@ -201,10 +200,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
 
     if (isArcGrinKey(key, effectiveState)) {
       const arc = arcs[key.row as keyof ArcConfig];
-      const rawS = originalCenterX - arc.centerX;
-      const side = rawS >= 0 ? arc.right : arc.left;
-      const offsetArc = side ? ((arc.angleOffset * Math.PI) / 180) * side.radius : 0;
-      const pos = compositePosition(arc, rawS + offsetArc);
+      const pos = compositePosition(arc, originalCenterX - arc.centerX);
       transformedX = pos.x;
       transformedY = pos.y;
       transformedRotation = rotationFollowsTangent ? pos.tangentDeg : key.rotation;
@@ -321,16 +317,45 @@ function overlaps(a: ReturnType<typeof rectCorners>, b: ReturnType<typeof rectCo
   });
 }
 
-export function detectCollisions(keys: TransformedKey[], kind: CollisionKind, margin = 0) {
-  const collisions = new Set<string>();
+/** Every overlapping pair (as SAT-judged rectangles), including pairs whose
+ * keys sit on different rows — needed to surface cross-row interference,
+ * not just interference within a single row's own grin block. */
+export function detectCollisionPairs(keys: TransformedKey[], kind: CollisionKind, margin = 0): [TransformedKey, TransformedKey][] {
+  const pairs: [TransformedKey, TransformedKey][] = [];
   const visibleKeys = keys.filter((key) => key.effectiveState !== "ignored");
   for (let i = 0; i < visibleKeys.length; i += 1) {
     for (let j = i + 1; j < visibleKeys.length; j += 1) {
       if (overlaps(rectCorners(visibleKeys[i], kind, margin), rectCorners(visibleKeys[j], kind, margin))) {
-        collisions.add(visibleKeys[i].id);
-        collisions.add(visibleKeys[j].id);
+        pairs.push([visibleKeys[i], visibleKeys[j]]);
       }
     }
   }
+  return pairs;
+}
+
+export function detectCollisions(keys: TransformedKey[], kind: CollisionKind, margin = 0): Set<string> {
+  const collisions = new Set<string>();
+  for (const [a, b] of detectCollisionPairs(keys, kind, margin)) {
+    collisions.add(a.id);
+    collisions.add(b.id);
+  }
   return collisions;
+}
+
+/**
+ * The largest dip (rounded down to `step`) for which the composite curve
+ * produces zero hard (keycap/switch) collisions across the whole layout —
+ * including collisions between different rows. Used to drive a "safe dip"
+ * mode that keeps the slider clamped to values known to be interference-free.
+ */
+export function maxSafeDip(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides, maxDip = 25, step = 0.5): number {
+  let safe = 0;
+  for (let d = 0; d <= maxDip + 1e-9; d += step) {
+    const trialGrin: GrinParams = { ...grin, dip: d };
+    const arcs = deriveArcs(keys, trialGrin, overrides);
+    const transformed = transformKeys(keys, arcs, overrides);
+    if (detectCollisionPairs(transformed, "hard").length > 0) break;
+    safe = d;
+  }
+  return safe;
 }
