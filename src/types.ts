@@ -21,12 +21,15 @@ export type KeySpec = {
   state: KeyState;
 };
 
-export type KeyOverrides = Record<string, {
-  state?: KeyState;
-  nudgeX?: number;
-  nudgeY?: number;
-  rotationFollowsTangent?: boolean;
-}>;
+export type KeyOverrides = Record<
+  string,
+  {
+    state?: KeyState;
+    nudgeX?: number;
+    nudgeY?: number;
+    rotationFollowsTangent?: boolean;
+  }
+>;
 
 export type SideArc = {
   radius: number;

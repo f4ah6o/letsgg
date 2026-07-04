@@ -7,11 +7,7 @@ declare module "gifenc" {
     options?: Record<string, unknown>,
   ): number[][];
 
-  export function applyPalette(
-    rgba: RGBA,
-    palette: number[][],
-    format?: string,
-  ): Uint8Array;
+  export function applyPalette(rgba: RGBA, palette: number[][], format?: string): Uint8Array;
 
   export interface GIFEncoderInstance {
     writeFrame(

@@ -17,36 +17,55 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
-import { compositePosition, deriveArcs, detectCollisionPairs, detectCollisions, cycleState, maxSafeDip, rectCorners, transformKeys } from "./geometry";
+import {
+  compositePosition,
+  deriveArcs,
+  detectCollisionPairs,
+  detectCollisions,
+  cycleState,
+  maxSafeDip,
+  rectCorners,
+  transformKeys,
+} from "./geometry";
 import { presets, UNIT } from "./layout";
-import type { ArcConfig, ArcRowId, GrinParams, KeyOverrides, KeyState, PresetId, RowId, ToolMode, TransformedKey } from "./types";
+import type {
+  ArcConfig,
+  ArcRowId,
+  GrinParams,
+  KeyOverrides,
+  KeyState,
+  PresetId,
+  RowId,
+  ToolMode,
+  TransformedKey,
+} from "./types";
 
 const presetOrder: PresetId[] = ["vault35", "grin65"];
 
 const stateLabels: Record<KeyState, string> = {
-  fixed: "Fixed",
-  semiFixed: "Semi-fixed",
-  grin: "Grin",
-  ignored: "Ignored",
+  fixed: "固定",
+  semiFixed: "半固定",
+  grin: "カーブ",
+  ignored: "無視",
 };
 
 const rowLabels: Record<RowId, string> = {
-  num: "Number",
-  top: "Alpha Top",
-  home: "Home",
-  bottom: "Bottom",
-  thumb: "Thumb",
-  edge: "Edge Keys",
+  num: "数字段",
+  top: "上段",
+  home: "ホーム段",
+  bottom: "下段",
+  thumb: "親指段",
+  edge: "端キー",
 };
 
 const tools: { id: ToolMode; label: string; icon: typeof MousePointer2 }[] = [
-  { id: "select", label: "Select", icon: MousePointer2 },
-  { id: "paint", label: "Paint", icon: Brush },
-  { id: "arc", label: "Arc", icon: RadioTower },
-  { id: "nudge", label: "Nudge", icon: Move },
-  { id: "mirror", label: "Mirror", icon: FlipHorizontal2 },
-  { id: "collision", label: "Collision", icon: TriangleAlert },
-  { id: "export", label: "Export", icon: Download },
+  { id: "select", label: "選択", icon: MousePointer2 },
+  { id: "paint", label: "塗り分け", icon: Brush },
+  { id: "arc", label: "円弧", icon: RadioTower },
+  { id: "nudge", label: "微調整", icon: Move },
+  { id: "mirror", label: "ミラー", icon: FlipHorizontal2 },
+  { id: "collision", label: "干渉", icon: TriangleAlert },
+  { id: "export", label: "書き出し", icon: Download },
 ];
 
 const editableRows: ArcRowId[] = ["num", "top", "home", "bottom", "thumb"];
@@ -55,7 +74,7 @@ function setOverride(overrides: KeyOverrides, keyId: string, next: KeyOverrides[
   return {
     ...overrides,
     [keyId]: {
-      ...(overrides[keyId] ?? {}),
+      ...overrides[keyId],
       ...next,
     },
   };
@@ -72,7 +91,13 @@ function arcPath(row: ArcRowId, arcs: ArcConfig) {
     const pos = compositePosition(arc, s);
     points.push(`${pos.x},${pos.y}`);
   }
-  return `M ${points[0]} ` + points.slice(1).map((p) => `L ${p}`).join(" ");
+  return (
+    `M ${points[0]} ` +
+    points
+      .slice(1)
+      .map((p) => `L ${p}`)
+      .join(" ")
+  );
 }
 
 function easeCenter(arc: ArcConfig[ArcRowId], sideKey: "left" | "right") {
@@ -92,7 +117,9 @@ function keyClass(key: TransformedKey, selectedId: string, collisions: Set<strin
     `state-${key.effectiveState}`,
     key.id === selectedId ? "is-selected" : "",
     collisions.has(key.id) ? "has-collision" : "",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function KeyRect({
@@ -119,14 +146,18 @@ function KeyRect({
       className={[
         keyClass(keySpec, selectedId, hardCollisions),
         softCollisions.has(keySpec.id) ? "has-soft-collision" : "",
-      ].filter(Boolean).join(" ")}
+      ]
+        .filter(Boolean)
+        .join(" ")}
       transform={`translate(${keySpec.transformedX} ${keySpec.transformedY}) rotate(${keySpec.transformedRotation})`}
       onClick={() => onClick(keySpec)}
       role="button"
       tabIndex={0}
     >
       <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="2.4" />
-      <text textAnchor="middle" dominantBaseline="middle">{keySpec.label}</text>
+      <text textAnchor="middle" dominantBaseline="middle">
+        {keySpec.label}
+      </text>
     </g>
   );
 }
@@ -135,7 +166,10 @@ function GhostKey({ keySpec }: { keySpec: TransformedKey }) {
   const width = keySpec.visualWidth;
   const height = keySpec.visualHeight;
   return (
-    <g className="ghost-key" transform={`translate(${keySpec.originalX} ${keySpec.originalY}) rotate(${keySpec.rotation})`}>
+    <g
+      className="ghost-key"
+      transform={`translate(${keySpec.originalX} ${keySpec.originalY}) rotate(${keySpec.rotation})`}
+    >
       <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="1.5" />
     </g>
   );
@@ -205,7 +239,10 @@ export function App() {
   );
   const hardCollisions = useMemo(() => {
     const ids = new Set<string>();
-    for (const [a, b] of hardPairs) { ids.add(a.id); ids.add(b.id); }
+    for (const [a, b] of hardPairs) {
+      ids.add(a.id);
+      ids.add(b.id);
+    }
     return ids;
   }, [hardPairs]);
   const crossRowHardCount = useMemo(
@@ -219,10 +256,13 @@ export function App() {
   const maxDip = useMemo(() => maxSafeDip(keys, grin, overrides), [keys, grin, overrides]);
 
   const counts = useMemo(() => {
-    return transformed.reduce<Record<KeyState, number>>((acc, key) => {
-      acc[key.effectiveState] += 1;
-      return acc;
-    }, { fixed: 0, semiFixed: 0, grin: 0, ignored: 0 });
+    return transformed.reduce<Record<KeyState, number>>(
+      (acc, key) => {
+        acc[key.effectiveState] += 1;
+        return acc;
+      },
+      { fixed: 0, semiFixed: 0, grin: 0, ignored: 0 },
+    );
   }, [transformed]);
   const collisionLabel = useMemo(() => {
     const hardLabels = Array.from(hardCollisions)
@@ -233,13 +273,13 @@ export function App() {
       .slice(0, 8)
       .map((id) => transformed.find((key) => key.id === id)?.label || id)
       .join(", ");
-    const crossRowNote = crossRowHardCount > 0 ? ` (cross-row ${crossRowHardCount})` : "";
+    const crossRowNote = crossRowHardCount > 0 ? ` (段またぎ ${crossRowHardCount})` : "";
     if (hardCollisions.size > 0) {
-      return `${hardCollisions.size} hard overlaps${crossRowNote}: ${hardLabels}`;
+      return `ハード干渉 ${hardCollisions.size}件${crossRowNote}: ${hardLabels}`;
     }
     return softCollisions.size > 0
-      ? `0 hard overlaps / ${softCollisions.size} soft warnings: ${softLabels}`
-      : "0 hard overlaps / 0 soft warnings";
+      ? `ハード干渉 0件 / ソフト警告 ${softCollisions.size}件: ${softLabels}`
+      : "ハード干渉 0件 / ソフト警告 0件";
   }, [hardCollisions, softCollisions, crossRowHardCount, transformed]);
 
   function updateDip(value: number) {
@@ -255,7 +295,10 @@ export function App() {
   }
 
   function updateCenterXOffset(row: typeof activeRow, value: number) {
-    setGrin((current) => ({ ...current, centerXOffset: { ...current.centerXOffset, [row]: value } }));
+    setGrin((current) => ({
+      ...current,
+      centerXOffset: { ...current.centerXOffset, [row]: value },
+    }));
   }
 
   function selectPreset(id: PresetId) {
@@ -271,20 +314,24 @@ export function App() {
 
   const snapshotCanvas = useCallback((scale: number): Promise<HTMLCanvasElement> => {
     const svg = svgRef.current;
-    if (!svg) return Promise.reject(new Error("no canvas"));
+    if (!svg) return Promise.reject(new Error("canvas not found"));
     return new Promise((resolve, reject) => {
       try {
         const clone = svg.cloneNode(true) as SVGSVGElement;
-        clone.querySelectorAll(".ghost-layer, .arc-guides, .collision-polygons, .is-selected rect").forEach((el) => {
-          if (el.classList.contains("is-selected")) {
-            (el as SVGElement).style.strokeWidth = "1.15";
-            (el as SVGElement).style.stroke = "";
-          } else {
-            el.remove();
-          }
-        });
+        clone
+          .querySelectorAll(".ghost-layer, .arc-guides, .collision-polygons, .is-selected rect")
+          .forEach((el) => {
+            if (el.classList.contains("is-selected")) {
+              (el as SVGElement).style.strokeWidth = "1.15";
+              (el as SVGElement).style.stroke = "";
+            } else {
+              el.remove();
+            }
+          });
         const styles = document.querySelectorAll("style, link[rel='stylesheet']");
-        const cssText = Array.from(styles).map((s) => s instanceof HTMLStyleElement ? s.textContent : "").join("\n");
+        const cssText = Array.from(styles)
+          .map((s) => (s instanceof HTMLStyleElement ? s.textContent : ""))
+          .join("\n");
         const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
         styleEl.textContent = cssText;
         clone.prepend(styleEl);
@@ -324,7 +371,9 @@ export function App() {
   const copyToClipboard = useCallback(async () => {
     try {
       const canvas = await snapshotCanvas(4);
-      const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      const pngBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
       if (!pngBlob) throw new Error("failed to rasterize canvas");
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
       setCopyStatus("ok");
@@ -366,7 +415,8 @@ export function App() {
       const gifBlob = new Blob([new Uint8Array(gifBytes)], { type: "image/gif" });
 
       let copied = false;
-      const ClipboardItemCtor = (window as unknown as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
+      const ClipboardItemCtor = (window as unknown as { ClipboardItem?: typeof ClipboardItem })
+        .ClipboardItem;
       if (ClipboardItemCtor && ClipboardItemCtor.supports?.("image/gif")) {
         try {
           await navigator.clipboard.write([new ClipboardItemCtor({ "image/gif": gifBlob })]);
@@ -380,7 +430,7 @@ export function App() {
         const url = URL.createObjectURL(gifBlob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "grin-dip-sweep.gif";
+        link.download = "letsgg-dip-sweep.gif";
         link.click();
         URL.revokeObjectURL(url);
       }
@@ -401,7 +451,9 @@ export function App() {
       setActiveRow(key.row as typeof activeRow);
     }
     if (mode === "paint") {
-      setOverrides((current) => setOverride(current, key.id, { state: cycleState(key.effectiveState) }));
+      setOverrides((current) =>
+        setOverride(current, key.id, { state: cycleState(key.effectiveState) }),
+      );
     }
   }
 
@@ -421,7 +473,13 @@ export function App() {
         state: key.effectiveState,
         visualSize: { w: key.visualWidth, h: key.visualHeight },
         hardSize: { w: key.hardWidth, h: key.hardHeight },
-        original: { x: key.originalX, y: key.originalY, rotation: key.rotation, w: key.w * UNIT, h: key.h * UNIT },
+        original: {
+          x: key.originalX,
+          y: key.originalY,
+          rotation: key.rotation,
+          w: key.w * UNIT,
+          h: key.h * UNIT,
+        },
         transformed: {
           x: Number(key.transformedX.toFixed(3)),
           y: Number(key.transformedY.toFixed(3)),
@@ -432,7 +490,7 @@ export function App() {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "grin-arc-layout.json";
+    link.download = "letsgg-layout.json";
     link.click();
     URL.revokeObjectURL(link.href);
   }
@@ -451,13 +509,15 @@ export function App() {
     <main className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark"><LocateFixed size={18} /></div>
+          <div className="brand-mark">
+            <LocateFixed size={18} />
+          </div>
           <div>
-            <h1>Grin Arc Lab</h1>
-            <p>zone-based circular layout editor</p>
+            <h1>letsgg</h1>
+            <p>ゾーン単位で曲線キーボード配列を設計</p>
           </div>
         </div>
-        <nav className="tools" aria-label="Editor tools">
+        <nav className="tools" aria-label="編集ツール">
           {tools.map((tool) => {
             const Icon = tool.icon;
             return (
@@ -478,15 +538,21 @@ export function App() {
       <section className="workspace">
         <aside className="sidebar">
           <div className="panel-title">
-            <span>Keyboard</span>
+            <span>キーボード</span>
           </div>
           <div className="segmented">
             {presetOrder.map((id) => (
-              <button key={id} className={presetId === id ? "active" : ""} onClick={() => selectPreset(id)}>{presets[id].label}</button>
+              <button
+                key={id}
+                className={presetId === id ? "active" : ""}
+                onClick={() => selectPreset(id)}
+              >
+                {presets[id].label}
+              </button>
             ))}
           </div>
           <div className="panel-title">
-            <span>Layers</span>
+            <span>レイヤー</span>
             <Settings2 size={15} />
           </div>
           <div className="state-grid">
@@ -508,7 +574,10 @@ export function App() {
                 <button
                   key={row}
                   className={activeRow === row ? "group active" : "group"}
-                  onClick={() => editableRows.includes(row as typeof activeRow) && setActiveRow(row as typeof activeRow)}
+                  onClick={() =>
+                    editableRows.includes(row as typeof activeRow) &&
+                    setActiveRow(row as typeof activeRow)
+                  }
                 >
                   <span>{rowLabels[row]}</span>
                   <em>{rowCount}</em>
@@ -518,40 +587,48 @@ export function App() {
           </div>
           <div className="hint">
             <Brush size={15} />
-            <span>Paint mode cycles Fixed, Semi-fixed, Grin, Ignored.</span>
+            <span>塗り分けモードでは、固定、半固定、カーブ、無視を順に切り替えます。</span>
           </div>
         </aside>
 
         <section className="canvas-panel">
           <div className="canvas-header">
             <div>
-              <strong>Canvas</strong>
+              <strong>キャンバス</strong>
               <span>1u = 19.05mm</span>
             </div>
             <div className="header-actions">
               <button onClick={copyToClipboard}>
-                <ClipboardCopy size={14} /> {copyStatus === "ok" ? "Copied!" : copyStatus === "fail" ? "Failed" : "Copy"}
+                <ClipboardCopy size={14} />{" "}
+                {copyStatus === "ok" ? "コピーしました" : copyStatus === "fail" ? "失敗" : "コピー"}
               </button>
               <button onClick={recordGif} disabled={recording}>
                 <Film size={14} />
                 {recording
-                  ? "Recording…"
+                  ? "記録中..."
                   : gifStatus === "copied"
-                    ? "GIF copied!"
+                    ? "GIFをコピーしました"
                     : gifStatus === "saved"
-                      ? "GIF saved!"
+                      ? "GIFを保存しました"
                       : gifStatus === "fail"
-                        ? "Failed"
+                        ? "失敗"
                         : "GIF"}
               </button>
-              <button onClick={() => setOverrides({})}><RotateCcw size={14} /> Reset keys</button>
+              <button onClick={() => setOverrides({})}>
+                <RotateCcw size={14} /> キーをリセット
+              </button>
               <button onClick={() => setShowCollisions((value) => !value)}>
                 {showCollisions ? <Check size={14} /> : <ScanSearch size={14} />}
-                Collision
+                干渉
               </button>
             </div>
           </div>
-          <svg ref={svgRef} className="canvas" viewBox="-45 -35 340 200" aria-label="Keyboard layout editor">
+          <svg
+            ref={svgRef}
+            className="canvas"
+            viewBox="-45 -35 340 200"
+            aria-label="キーボード配列エディタ"
+          >
             <defs>
               <pattern id="grid" width="9.525" height="9.525" patternUnits="userSpaceOnUse">
                 <path d="M 9.525 0 L 0 0 0 9.525" fill="none" stroke="#d9e0e6" strokeWidth="0.18" />
@@ -559,7 +636,9 @@ export function App() {
             </defs>
             <rect x="-45" y="-35" width="340" height="200" fill="url(#grid)" />
             <g className="ghost-layer">
-              {transformed.map((key) => <GhostKey key={key.id} keySpec={key} />)}
+              {transformed.map((key) => (
+                <GhostKey key={key.id} keySpec={key} />
+              ))}
             </g>
             <g className="arc-guides">
               {editableRows.map((row) => (
@@ -568,21 +647,39 @@ export function App() {
                   <circle cx={arcs[row].centerX} cy={arcs[row].apexY} r="1.4" />
                   {(["left", "right"] as const).map((sideKey) => {
                     const center = easeCenter(arcs[row], sideKey);
-                    return center && (
-                      <circle key={sideKey} cx={center.x} cy={center.y} r="1.1" strokeDasharray="1.5 1" fill="none" />
+                    return (
+                      center && (
+                        <circle
+                          key={sideKey}
+                          cx={center.x}
+                          cy={center.y}
+                          r="1.1"
+                          strokeDasharray="1.5 1"
+                          fill="none"
+                        />
+                      )
                     );
                   })}
                 </g>
               ))}
             </g>
             <g className="collision-polygons">
-              {showCollisions && transformed.filter((key) => softCollisions.has(key.id)).map((key) => (
-                <polygon
-                  className={hardCollisions.has(key.id) ? "hard" : "soft"}
-                  key={`collision-${key.id}`}
-                  points={rectCorners(key, hardCollisions.has(key.id) ? "hard" : "soft", collisionMargin).map((point) => `${point.x},${point.y}`).join(" ")}
-                />
-              ))}
+              {showCollisions &&
+                transformed
+                  .filter((key) => softCollisions.has(key.id))
+                  .map((key) => (
+                    <polygon
+                      className={hardCollisions.has(key.id) ? "hard" : "soft"}
+                      key={`collision-${key.id}`}
+                      points={rectCorners(
+                        key,
+                        hardCollisions.has(key.id) ? "hard" : "soft",
+                        collisionMargin,
+                      )
+                        .map((point) => `${point.x},${point.y}`)
+                        .join(" ")}
+                    />
+                  ))}
             </g>
             <g>
               {transformed.map((key) => (
@@ -601,63 +698,131 @@ export function App() {
 
         <aside className="inspector">
           <div className="panel-title">
-            <span>Selection</span>
+            <span>選択中</span>
             <strong>{selected.id}</strong>
           </div>
           <label className="field">
-            <span>Key state</span>
-            <select value={selected.effectiveState} onChange={(event) => updateSelected({ state: event.target.value as KeyState })}>
+            <span>キー状態</span>
+            <select
+              value={selected.effectiveState}
+              onChange={(event) => updateSelected({ state: event.target.value as KeyState })}
+            >
               {(Object.keys(stateLabels) as KeyState[]).map((state) => (
-                <option key={state} value={state}>{stateLabels[state]}</option>
+                <option key={state} value={state}>
+                  {stateLabels[state]}
+                </option>
               ))}
             </select>
           </label>
           <label className="toggle-row">
-            <span>Rotation follows tangent</span>
+            <span>接線に合わせて回転</span>
             <input
               type="checkbox"
               checked={selected.rotationFollowsTangent}
               onChange={(event) => updateSelected({ rotationFollowsTangent: event.target.checked })}
             />
           </label>
-          <NumberInput label="Local nudge X" value={selected.nudgeX} min={-18} max={18} step={0.5} onChange={(value) => updateSelected({ nudgeX: value })} />
-          <NumberInput label="Local nudge Y" value={selected.nudgeY} min={-18} max={18} step={0.5} onChange={(value) => updateSelected({ nudgeY: value })} />
+          <NumberInput
+            label="X方向の微調整"
+            value={selected.nudgeX}
+            min={-18}
+            max={18}
+            step={0.5}
+            onChange={(value) => updateSelected({ nudgeX: value })}
+          />
+          <NumberInput
+            label="Y方向の微調整"
+            value={selected.nudgeY}
+            min={-18}
+            max={18}
+            step={0.5}
+            onChange={(value) => updateSelected({ nudgeY: value })}
+          />
 
-          <div className="section-label">Row arc</div>
+          <div className="section-label">段の円弧</div>
           <div className="segmented">
             {editableRows.map((row) => (
-              <button key={row} className={activeRow === row ? "active" : ""} onClick={() => setActiveRow(row)}>{rowLabels[row]}</button>
+              <button
+                key={row}
+                className={activeRow === row ? "active" : ""}
+                onClick={() => setActiveRow(row)}
+              >
+                {rowLabels[row]}
+              </button>
             ))}
           </div>
-          <NumberInput label="Dip (center sink, mm)" value={grin.dip} min={0} max={25} step={0.5} onChange={updateDip} />
+          <NumberInput
+            label="沈み込み量 (中央, mm)"
+            value={grin.dip}
+            min={0}
+            max={25}
+            step={0.5}
+            onChange={updateDip}
+          />
           <label className="toggle-row">
-            <span>Safe dip (clamp to 0 hard overlaps)</span>
+            <span>安全な沈み込み量に制限</span>
             <input
               type="checkbox"
               checked={safeDipMode}
               onChange={(event) => toggleSafeDipMode(event.target.checked)}
             />
           </label>
-          <NumberInput label="Center X offset" value={grin.centerXOffset[activeRow]} min={-40} max={40} step={0.5} onChange={(value) => updateCenterXOffset(activeRow, value)} />
-          <div className="section-label">Derived (read-only)</div>
+          <NumberInput
+            label="中心Xオフセット"
+            value={grin.centerXOffset[activeRow]}
+            min={-40}
+            max={40}
+            step={0.5}
+            onChange={(value) => updateCenterXOffset(activeRow, value)}
+          />
+          <div className="section-label">計算値 (読み取り専用)</div>
           <div className="derived-values">
-            <span>Max safe dip {maxDip.toFixed(1)}mm</span>
-            <span>Center X {arcs[activeRow].centerX.toFixed(1)}mm</span>
-            <span>Radius L {arcs[activeRow].left ? `${arcs[activeRow].left!.radius.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.radius.toFixed(1)}mm` : "—"}</span>
-            <span>Ease r2 L {arcs[activeRow].left ? `${arcs[activeRow].left!.r2.toFixed(1)}mm` : "—"} / R {arcs[activeRow].right ? `${arcs[activeRow].right!.r2.toFixed(1)}mm` : "—"}</span>
-            <span>Transition L {arcs[activeRow].left ? `${((arcs[activeRow].left!.thetaT * 180) / Math.PI).toFixed(1)}°` : "—"} / R {arcs[activeRow].right ? `${((arcs[activeRow].right!.thetaT * 180) / Math.PI).toFixed(1)}°` : "—"}</span>
+            <span>最大安全沈み込み {maxDip.toFixed(1)}mm</span>
+            <span>中心X {arcs[activeRow].centerX.toFixed(1)}mm</span>
+            <span>
+              半径 L {arcs[activeRow].left ? `${arcs[activeRow].left!.radius.toFixed(1)}mm` : "—"} /
+              R {arcs[activeRow].right ? `${arcs[activeRow].right!.radius.toFixed(1)}mm` : "—"}
+            </span>
+            <span>
+              緩和半径 r2 L{" "}
+              {arcs[activeRow].left ? `${arcs[activeRow].left!.r2.toFixed(1)}mm` : "—"} / R{" "}
+              {arcs[activeRow].right ? `${arcs[activeRow].right!.r2.toFixed(1)}mm` : "—"}
+            </span>
+            <span>
+              遷移角 L{" "}
+              {arcs[activeRow].left
+                ? `${((arcs[activeRow].left!.thetaT * 180) / Math.PI).toFixed(1)}°`
+                : "—"}{" "}
+              / R{" "}
+              {arcs[activeRow].right
+                ? `${((arcs[activeRow].right!.thetaT * 180) / Math.PI).toFixed(1)}°`
+                : "—"}
+            </span>
           </div>
-          <div className="section-label">Collision</div>
-          <NumberInput label="Collision margin" value={collisionMargin} min={0} max={4} step={0.1} onChange={setCollisionMargin} />
+          <div className="section-label">干渉</div>
+          <NumberInput
+            label="干渉マージン"
+            value={collisionMargin}
+            min={0}
+            max={4}
+            step={0.1}
+            onChange={setCollisionMargin}
+          />
         </aside>
       </section>
 
       <footer className="statusbar">
-        <span>Zoom 100%</span>
-        <span>Units mm</span>
-        <span>Selected {selected.label || selected.id}</span>
-        <span className={hardCollisions.size > 0 ? "status-alert" : softCollisions.size > 0 ? "status-warn" : ""}>{collisionLabel}</span>
-        <span>Export KiCad-ready JSON later; MVP exports layout JSON</span>
+        <span>表示倍率 100%</span>
+        <span>単位 mm</span>
+        <span>選択中 {selected.label || selected.id}</span>
+        <span
+          className={
+            hardCollisions.size > 0 ? "status-alert" : softCollisions.size > 0 ? "status-warn" : ""
+          }
+        >
+          {collisionLabel}
+        </span>
+        <span>現時点では配列JSONを書き出します。KiCad向けJSONは今後対応予定です。</span>
       </footer>
     </main>
   );

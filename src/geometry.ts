@@ -1,5 +1,17 @@
 import { UNIT } from "./layout";
-import type { ArcConfig, ArcParams, ArcRowId, CollisionKind, GrinParams, KeyOverrides, KeySpec, KeyState, RowId, SideArc, TransformedKey } from "./types";
+import type {
+  ArcConfig,
+  ArcParams,
+  ArcRowId,
+  CollisionKind,
+  GrinParams,
+  KeyOverrides,
+  KeySpec,
+  KeyState,
+  RowId,
+  SideArc,
+  TransformedKey,
+} from "./types";
 
 const arcRows: ArcRowId[] = ["num", "top", "home", "bottom", "thumb"];
 const arcRowSet = new Set<RowId>(arcRows);
@@ -79,7 +91,8 @@ function solveRadiusForDip(dip: number, span: number, easeArc: number): number {
   let hi = 1e7;
   for (let i = 0; i < 80; i += 1) {
     const mid = (lo + hi) / 2;
-    if (compositeRise(mid, span, easeArc) > dip) lo = mid; else hi = mid;
+    if (compositeRise(mid, span, easeArc) > dip) lo = mid;
+    else hi = mid;
   }
   return (lo + hi) / 2;
 }
@@ -152,7 +165,10 @@ export function deriveArcs(keys: KeySpec[], grin: GrinParams, overrides: KeyOver
  * arc whose center sits below the key line takes over, unwinding the
  * tangent back to 0° at that side's outermost grin key.
  */
-export function compositePosition(arc: ArcParams, sSigned: number): { x: number; y: number; tangentDeg: number } {
+export function compositePosition(
+  arc: ArcParams,
+  sSigned: number,
+): { x: number; y: number; tangentDeg: number } {
   const sign = sSigned >= 0 ? 1 : -1;
   const a = Math.abs(sSigned);
   const side = sign > 0 ? arc.right : arc.left;
@@ -183,7 +199,11 @@ export function cycleState(state: KeyState): KeyState {
   return stateOrder[(stateOrder.indexOf(state) + 1) % stateOrder.length];
 }
 
-export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOverrides): TransformedKey[] {
+export function transformKeys(
+  keys: KeySpec[],
+  arcs: ArcConfig,
+  overrides: KeyOverrides,
+): TransformedKey[] {
   const result = keys.map((key) => {
     const override = overrides[key.id] ?? {};
     const effectiveState = override.state ?? key.state;
@@ -225,26 +245,30 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
   });
 
   for (const row of ["num", "top", "home", "bottom"] as const) {
-    const grinKeys = result.filter(k =>
-      k.effectiveState === "grin" && k.zone === "centerGrin" && k.row === row
+    const grinKeys = result.filter(
+      (k) => k.effectiveState === "grin" && k.zone === "centerGrin" && k.row === row,
     );
     if (grinKeys.length === 0) continue;
 
-    const leftGrin = grinKeys.reduce((a, b) => a.originalX < b.originalX ? a : b);
-    const rightGrin = grinKeys.reduce((a, b) => a.originalX > b.originalX ? a : b);
+    const leftGrin = grinKeys.reduce((a, b) => (a.originalX < b.originalX ? a : b));
+    const rightGrin = grinKeys.reduce((a, b) => (a.originalX > b.originalX ? a : b));
 
     // Rotated horizontal half-extent: a tilted rect reaches further sideways
     // than half its width alone once its height projects onto the X axis.
     const leftRad = (leftGrin.transformedRotation * Math.PI) / 180;
-    const leftHalfExtentX = (leftGrin.w * UNIT / 2) * Math.cos(leftRad) + (leftGrin.h * UNIT / 2) * Math.abs(Math.sin(leftRad));
+    const leftHalfExtentX =
+      ((leftGrin.w * UNIT) / 2) * Math.cos(leftRad) +
+      ((leftGrin.h * UNIT) / 2) * Math.abs(Math.sin(leftRad));
     const leftEdgeX = leftGrin.transformedX - leftHalfExtentX;
 
     const rightRad = (rightGrin.transformedRotation * Math.PI) / 180;
-    const rightHalfExtentX = (rightGrin.w * UNIT / 2) * Math.cos(rightRad) + (rightGrin.h * UNIT / 2) * Math.abs(Math.sin(rightRad));
+    const rightHalfExtentX =
+      ((rightGrin.w * UNIT) / 2) * Math.cos(rightRad) +
+      ((rightGrin.h * UNIT) / 2) * Math.abs(Math.sin(rightRad));
     const rightEdgeX = rightGrin.transformedX + rightHalfExtentX;
 
     const leftOuters = result
-      .filter(k => k.effectiveState === "semiFixed" && k.zone === "leftOuter" && k.row === row)
+      .filter((k) => k.effectiveState === "semiFixed" && k.zone === "leftOuter" && k.row === row)
       .sort((a, b) => b.col - a.col);
 
     let curX = leftEdgeX;
@@ -257,7 +281,7 @@ export function transformKeys(keys: KeySpec[], arcs: ArcConfig, overrides: KeyOv
     }
 
     const rightOuters = result
-      .filter(k => k.effectiveState === "semiFixed" && k.zone === "rightOuter" && k.row === row)
+      .filter((k) => k.effectiveState === "semiFixed" && k.zone === "rightOuter" && k.row === row)
       .sort((a, b) => a.col - b.col);
 
     curX = rightEdgeX;
@@ -320,12 +344,21 @@ function overlaps(a: ReturnType<typeof rectCorners>, b: ReturnType<typeof rectCo
 /** Every overlapping pair (as SAT-judged rectangles), including pairs whose
  * keys sit on different rows — needed to surface cross-row interference,
  * not just interference within a single row's own grin block. */
-export function detectCollisionPairs(keys: TransformedKey[], kind: CollisionKind, margin = 0): [TransformedKey, TransformedKey][] {
+export function detectCollisionPairs(
+  keys: TransformedKey[],
+  kind: CollisionKind,
+  margin = 0,
+): [TransformedKey, TransformedKey][] {
   const pairs: [TransformedKey, TransformedKey][] = [];
   const visibleKeys = keys.filter((key) => key.effectiveState !== "ignored");
   for (let i = 0; i < visibleKeys.length; i += 1) {
     for (let j = i + 1; j < visibleKeys.length; j += 1) {
-      if (overlaps(rectCorners(visibleKeys[i], kind, margin), rectCorners(visibleKeys[j], kind, margin))) {
+      if (
+        overlaps(
+          rectCorners(visibleKeys[i], kind, margin),
+          rectCorners(visibleKeys[j], kind, margin),
+        )
+      ) {
         pairs.push([visibleKeys[i], visibleKeys[j]]);
       }
     }
@@ -333,7 +366,11 @@ export function detectCollisionPairs(keys: TransformedKey[], kind: CollisionKind
   return pairs;
 }
 
-export function detectCollisions(keys: TransformedKey[], kind: CollisionKind, margin = 0): Set<string> {
+export function detectCollisions(
+  keys: TransformedKey[],
+  kind: CollisionKind,
+  margin = 0,
+): Set<string> {
   const collisions = new Set<string>();
   for (const [a, b] of detectCollisionPairs(keys, kind, margin)) {
     collisions.add(a.id);
@@ -348,7 +385,13 @@ export function detectCollisions(keys: TransformedKey[], kind: CollisionKind, ma
  * including collisions between different rows. Used to drive a "safe dip"
  * mode that keeps the slider clamped to values known to be interference-free.
  */
-export function maxSafeDip(keys: KeySpec[], grin: GrinParams, overrides: KeyOverrides, maxDip = 25, step = 0.5): number {
+export function maxSafeDip(
+  keys: KeySpec[],
+  grin: GrinParams,
+  overrides: KeyOverrides,
+  maxDip = 25,
+  step = 0.5,
+): number {
   let safe = 0;
   for (let d = 0; d <= maxDip + 1e-9; d += step) {
     const trialGrin: GrinParams = { ...grin, dip: d };

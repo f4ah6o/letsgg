@@ -1,9 +1,14 @@
 {
+  "name": "letsgg",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "check": "pnpm typecheck && pnpm lint && pnpm build",
+    "deploy": "pnpm build && wrangler deploy"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.0",
@@ -16,6 +21,10 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3"
-  }
+    "@types/react-dom": "^19.2.3",
+    "oxfmt": "0.57.0",
+    "oxlint": "1.72.0",
+    "wrangler": "4.107.0"
+  },
+  "packageManager": "pnpm@11.7.0"
 }

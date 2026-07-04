@@ -3,7 +3,14 @@ import type { GrinParams, KeySpec, PresetId } from "./types";
 export const UNIT = 19.05;
 const U = UNIT;
 
-const alphaKey = (id: string, label: string, row: KeySpec["row"], col: number, x: number, y: number): KeySpec => ({
+const alphaKey = (
+  id: string,
+  label: string,
+  row: KeySpec["row"],
+  col: number,
+  x: number,
+  y: number,
+): KeySpec => ({
   id,
   label,
   row,
@@ -202,6 +209,9 @@ export const presets: Record<PresetId, { label: string; keys: KeySpec[]; grin: G
     // without this offset the row's far side gets an absurdly short span
     // and a violently over-curved arc. Re-centering the axis on the thumb
     // block's own middle restores a sane, symmetric curve.
-    grin: { ...defaultGrinParams(), centerXOffset: { num: 0, top: 0, home: 0, bottom: 0, thumb: -26 } },
+    grin: {
+      ...defaultGrinParams(),
+      centerXOffset: { num: 0, top: 0, home: 0, bottom: 0, thumb: -26 },
+    },
   },
 };
